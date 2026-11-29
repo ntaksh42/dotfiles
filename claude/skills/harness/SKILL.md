@@ -53,16 +53,7 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 ### Codex の旧設定と上書き
 
-`codex --version` を控える。ユーザー設定は `CODEX_HOME` の `config.toml` を見る。未設定なら `~/.codex/config.toml` を見る。該当箇所のファイルと行、影響、修正先を報告する。
-
-| 点検する項目 | 確かめること |
-|---|---|
-| `[profiles.*]` | 0.134.0 以降、`--profile` はこのテーブルを読まない。プロファイル名ごとの `<name>.config.toml` への移行を案内する。[公式設定ガイド](https://learn.chatgpt.com/docs/config-file/config-advanced#profiles) |
-| `approval_policy = "untrusted"` | 0.149.0 以降は明示すると設定エラーになる。既存の承認要件を確かめてから移行を案内する。[0.149.0 リリース](https://github.com/openai/codex/releases/tag/rust-v0.149.0)・[設定リファレンス](https://learn.chatgpt.com/docs/config-file/config-reference) |
-| `features.codex_hooks` | 非推奨の別名。現行のキーは `features.hooks`。[公式 hook ガイド](https://learn.chatgpt.com/docs/hooks#turn-hooks-off) |
-| `features.multi_agent` | 明示設定は 0.168.0 から警告される。サブエージェントの有効・無効を設定する現行のキーは `agents.enabled`。[0.168.0 リリース](https://github.com/openai/codex/releases/tag/rust-v0.168.0#chores) |
-| `AGENTS.override.md` | Codex のホームに空でないファイルがあると、同じ場所の `AGENTS.md` より優先される。残っていれば、意図した上書きかを確認する。[指示ファイルの優先順](https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance) |
-| `codex exec` で動かない hook | 管理対象外の hook は、現在の定義が承認されるまで実行されない。対象の作業ディレクトリで Codex を開き、`/hooks` で出どころと承認状態を確認してもらう。結果がなければ未確認とする。[hook の承認](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)・[exec のオプション](https://learn.chatgpt.com/docs/cli/reference#codex-exec) |
+`codex --version` を控え、`CODEX_HOME`（未設定なら `~/.codex`）の `config.toml` を `references/codex-legacy.md` の表で点検する。
 
 ## 2. セッション内でしか動かない公式コマンドを案内する
 
@@ -105,18 +96,7 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 ### 組織ポリシーとの関係
 
-修正案を出す前に、0 で見た管理設定に次の鍵があるか確かめ、あれば対応する案を出さない（代わりに「組織ポリシー」として報告する）。
-
-| 修正案 | 止める鍵（Claude Code） | 止める鍵（Codex） |
-|---|---|---|
-| plugin / マーケットプレイスで配る | `strictKnownMarketplaces`、`blockedMarketplaces` | `features.plugins = false`、`[marketplaces] restrict_to_allowed_sources` |
-| `~/.claude/skills` などにスキルや subagent を置く | `strictPluginOnlyCustomization`（`.skills`、`.agents`） | — |
-| hooks を追加・修正する | `allowManagedHooksOnly`、`strictPluginOnlyCustomization.hooks` | `allow_managed_hooks_only` |
-| MCP を追加する | `allowManagedMcpServersOnly` と `allowedMcpServers`、`deniedMcpServers`、`strictPluginOnlyCustomization.mcp` | `requirements.toml` の `[mcp_servers]`（許可リスト） |
-| 権限ルールを足す | `allowManagedPermissionRulesOnly` | `[rules]`、`allowed_sandbox_modes` など |
-| feature flag を切り替える | — | `requirements.toml` の `[features]` で固定されたもの |
-
-plugin での配布だけが止められているときは、スキルを手で `~/.claude/skills` や `~/.agents/skills` にコピーする案を出してよい（ユーザーのスキル自体は許可されているため）。`strictPluginOnlyCustomization.skills` も有効なら、この案も出さず、組織のマーケットプレイスへの登録を管理者に依頼するよう伝える。
+修正案を出す前に、0 で見た管理設定を `references/org-policy.md` の表と照らし、止める鍵があればその案を出さず「組織ポリシー」として報告する。
 
 直したあとの確認：
 

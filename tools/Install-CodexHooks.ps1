@@ -114,7 +114,7 @@ function Approve-DotfilesCodexHooks {
     }
 }
 
-$files = @('codex-check.mjs', 'reply-check.mjs', 'verify-check.mjs', 'japanese-check.mjs')
+$files = @('codex-check.mjs', 'reply-check.mjs', 'verify-check.mjs', 'japanese-check.mjs', 'compact-reinject.mjs', 'transcript.mjs')
 $contents = [ordered]@{}
 foreach ($file in $files) {
     $source = Join-Path $PSScriptRoot "../claude/hooks/$file"
@@ -138,9 +138,12 @@ $before = ConvertTo-Json -InputObject $config -Depth 100
 $registrations = [ordered]@{
     Stop = @{ Checks = @('reply-check', 'verify-check') }
     PreToolUse = @{ Checks = @('japanese-check'); Matcher = '^(apply_patch|Bash|Edit|Write)$' }
+    # Claude Code の UserPromptSubmit（返信の基準の差し込み）と SessionStart（compaction 後の再注入）に合わせる
+    UserPromptSubmit = @{ Checks = @('reply-check') }
+    SessionStart = @{ Checks = @('compact-reinject'); Matcher = '^compact$' }
 }
 $commandPrefix = 'node "' + $runnerPath + '" '
-$managedCommand = '^' + [regex]::Escape($commandPrefix) + '(?:reply-check|verify-check|japanese-check|jp-deslop-check)(?:\s|$)'
+$managedCommand = '^' + [regex]::Escape($commandPrefix) + '(?:reply-check|verify-check|japanese-check|jp-deslop-check|compact-reinject)(?:\s|$)'
 foreach ($event in $registrations.Keys) {
     $group = [ordered]@{
         hooks = @(foreach ($check in $registrations[$event].Checks) {

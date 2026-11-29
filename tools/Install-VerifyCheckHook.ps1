@@ -7,8 +7,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$source = Join-Path $PSScriptRoot '..\claude\hooks\verify-check.mjs'
-$remote = 'https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/hooks/verify-check.mjs'
 $hooksDir = Join-Path $ClaudeDir 'hooks'
 $target = Join-Path $hooksDir 'verify-check.mjs'
 $settingsFile = Join-Path $ClaudeDir 'settings.json'
@@ -16,14 +14,19 @@ $settingsFile = Join-Path $ClaudeDir 'settings.json'
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node が見つからない（hook の実行に必要）' }
 
 New-Item -ItemType Directory -Path $hooksDir -Force | Out-Null
-if (Test-Path -LiteralPath $source) {
-    Copy-Item -LiteralPath $source -Destination $target -Force
-} else {
-    # Install-DevTools は GitHub から本スクリプトだけを一時フォルダへ取得して実行するため、手元に hook が無い
-    $content = (Invoke-WebRequest -Uri $remote -UseBasicParsing).Content
-    [System.IO.File]::WriteAllText($target, $content, (New-Object System.Text.UTF8Encoding $false))
+# transcript.mjs は hook が import する共通処理なので、同じフォルダへ置く
+foreach ($file in @('verify-check.mjs', 'transcript.mjs')) {
+    $fileSource = Join-Path $PSScriptRoot "../claude/hooks/$file"
+    $fileTarget = Join-Path $hooksDir $file
+    if (Test-Path -LiteralPath $fileSource) {
+        Copy-Item -LiteralPath $fileSource -Destination $fileTarget -Force
+    } else {
+        # Install-DevTools は GitHub から本スクリプトだけを一時フォルダへ取得して実行するため、手元に hook が無い
+        $content = (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/hooks/$file" -UseBasicParsing).Content
+        [System.IO.File]::WriteAllText($fileTarget, $content, (New-Object System.Text.UTF8Encoding $false))
+    }
+    Write-Host "配置: $fileTarget"
 }
-Write-Host "配置: $target"
 
 $hookPath = $target -replace '\\', '/'
 $hook = [pscustomobject]@{ type = 'command'; command = 'node'; args = @($hookPath); timeout = 10; onFailure = 'continue' }

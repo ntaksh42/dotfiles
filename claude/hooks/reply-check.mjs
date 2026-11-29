@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { toolUsesThisTurn } from './transcript.mjs'
 
 const MAX_LINES = 7
 const MAX_BULLETS = 5
@@ -62,33 +63,12 @@ export function violations(message) {
 
 // このターン (最後の本物のユーザー入力より後) に report-to-user を使っていたか
 export function calledSkillThisTurn(transcriptLines) {
-  const entries = []
-  for (const l of transcriptLines) {
-    try {
-      entries.push(JSON.parse(l))
-    } catch {
-      // 壊れた行は読み飛ばす
-    }
-  }
-  const isRealPrompt = e => {
-    if (e.type !== 'user' || e.isMeta || e.isSidechain) return false
-    const c = e.message?.content
-    if (typeof c === 'string') return c.trim() !== ''
-    return Array.isArray(c) && c.some(b => b?.type === 'text' && String(b.text ?? '').trim() !== '') && !c.some(b => b?.type === 'tool_result')
-  }
-  let start = 0
-  entries.forEach((e, i) => {
-    if (isRealPrompt(e)) start = i
-  })
   // skill を呼んだか、HTML のシートを書いた (skill は一度読み込めば呼び直さない) ターンなら使ったとみなす
   const usedSkill = b => b?.name === 'Skill' && String(b.input?.skill ?? '').includes(SKILL_NAME)
   const wroteSheet = b =>
     (b?.name === 'Write' && /\.html?$/i.test(String(b.input?.file_path ?? ''))) ||
     (/^(Bash|PowerShell)$/.test(String(b?.name)) && String(b.input?.command ?? '').includes('new-sheet.py'))
-  return entries.slice(start).some(
-    e => e.type === 'assistant' && Array.isArray(e.message?.content) &&
-      e.message.content.some(b => b?.type === 'tool_use' && (usedSkill(b) || wroteSheet(b))),
-  )
+  return toolUsesThisTurn(transcriptLines).some(b => usedSkill(b) || wroteSheet(b))
 }
 
 // UserPromptSubmit: 返信を書く前に基準を思い出させる文を additionalContext で返す

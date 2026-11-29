@@ -40,67 +40,34 @@ tools/               汎用PowerShellユーティリティ
 
 ## コマンド
 
-```bash
-# 共通ルールを Claude Code / Codex へ、settings.json を Claude Code へ配置する
-powershell.exe -ExecutionPolicy Bypass -File claude/install.ps1
+```powershell
+# 端末へ反映する入口（pwsh プロファイル経由）。GitHub の main から取得するので、変更は push してから効く
+# 配置対象は app-settings/pwsh/profile.d/devtools-catalog.ps1 のカタログで定義する。古いプロファイルの端末は先に Update-Profile を実行する
+Install-DevTools
+Test-DotfilesDeployment   # 配置済みのプロファイル・共通ルール・plugin が main と一致するか確かめる
 
-# 共通ルールだけを配置する
+# 手元のクローンから個別に配置する。tools/Install-*.ps1 の先頭に、それぞれの用途と引数を書いてある
 pwsh -NoProfile -File tools/Install-AgentInstructions.ps1
 
-# 返信チェックの hook（claude/hooks/reply-check.mjs。長い返信を止める Stop と、基準を差し込む UserPromptSubmit・PostToolUse）を
-# ~/.claude/hooks/ へ置き、settings.json に登録する。
-# plugin に依存しない。既存の hooks は残す。Install-DevTools も devtools カタログの 'reply-check hook' で同じことをする
-# （GitHub の main から取得するので push 後に効く）。単体テストは node --test claude/hooks/reply-check.test.mjs
-pwsh -NoProfile -File tools/Install-ReplyCheckHook.ps1
-
-# 日本語の文章を書くツール呼び出し（.md 等への Write/Edit、PR・Issue の本文、複数行のコミット）を、
-# セッションで japanese を読み込むまで止める PreToolUse hook（claude/hooks/japanese-check.mjs）を登録する。
-# Install-DevTools の 'japanese hook' でも入る。単体テストは node --test claude/hooks/japanese-check.test.mjs
-pwsh -NoProfile -File tools/Install-JapaneseHook.ps1
-
-# ファイルを変えた（Bash・PowerShell による書き込みを含む）ターンで、検証（テスト・ビルド・lint）を実行しないまま
-# 完了と返信したら止める Stop hook（claude/hooks/verify-check.mjs）を登録する。
-# Install-DevTools の 'verify-check hook' でも入る。単体テストは node --test claude/hooks/verify-check.test.mjs
-pwsh -NoProfile -File tools/Install-VerifyCheckHook.ps1
-
-# Codex CLI に返信、検証、日本語の文章を書く前のチェックを登録する。新規登録時と変更時は /hooks で承認する。
-pwsh -NoProfile -File tools/Install-CodexHooks.ps1
-
-# claude/mcp/servers.json の MCP を Claude Code と Codex に登録する。uv が必要。-Check で差分を表示する。
-pwsh -NoProfile -File tools/Install-McpServers.ps1
-
-# compaction 後の SessionStart で Git の状態と、そのセッションで呼び出した skill の名前を文脈に追加する。
-# Install-DevTools の 'compact-reinject hook' でも入る。単体テストは node --test claude/hooks/compact-reinject.test.mjs
-pwsh -NoProfile -File tools/Install-CompactReinjectHook.ps1
-
-# app-settings/ の設定ファイルを実環境へ配置する（pwsh プロファイル経由。GitHub の main から取得）
-# 配置対象は app-settings/pwsh/profile.d/devtools-catalog.ps1 のカタログで定義する。プロファイル自体は Update-Profile
-# この変更より前のプロファイルを導入済みの端末では、先に Update-Profile で新しいカタログと更新判定を読み込む
-Install-DevTools
-
-# 配置済みのプロファイル・共通ルール・plugin が GitHub の main と一致するか確かめる（pwsh プロファイル経由）
-Test-DotfilesDeployment
-
-# claude/mods/ の全 mod に claude plugin validate / test をかける（失敗があれば終了コード 1）
+# テスト（CI と同じ。一覧は .github/workflows/test.yml）
+node --test "claude/hooks/*.test.mjs"
+pwsh -NoProfile -File app-settings/pwsh/tests/Invoke-AllTests.ps1
 pwsh -File tools/Test-ClaudeMods.ps1
 
-# スキルの発火を確かめる。claude/skills のマニフェストは eval 用で、配布には使わない
-# ケースは claude/skills/evals/<skill>/<case>/case.yaml に置く
-# --case で 1 件、--tag <skill> でスキルごとに選ぶ。--ablation none で Skill の呼び出しを採点する
-claude plugin validate claude/skills
-claude plugin eval claude/skills --case japanese-trigger-shorter-prose --ablation none --runs 1 --no-publish
-
-# Windows 設定（レジストリ）の適用。pwsh プロファイル経由のコマンド（app-settings/pwsh/profile.d/windows-settings.ps1）
-# HKLM 項目は管理者権限が必要
-Set-WindowsSettings -Check    # 差分のみ表示（書き込まない）
-Set-WindowsSettings           # 適用（Explorer 系は explorer.exe を再起動）
+# スキルの発火の eval。手順と最小セットは claude/skills/evals/README.md
+claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag should-trigger --tag near-miss
 ```
+
+- hook のインストーラ（`tools/Install-*Hook*.ps1`）は既存の hooks を残し、自分の登録だけを置き換える。hook が import する `claude/hooks/transcript.mjs` も同じフォルダへ置く
+- Codex の hook（`tools/Install-CodexHooks.ps1`）は、登録や中身を変えるたびに Codex の `/hooks` で承認し直す
+- `tools/Install-McpServers.ps1` は uv が要る。`-Check` で差分だけ見られる
+- `Set-WindowsSettings` の HKLM 項目は管理者権限が要る。`-Check` で差分だけ見られる
 
 ## 開発規約
 
 - hook を追加したら `claude/hooks/` に置き、`tools/Install-*Hook*.ps1` で settings.json に登録する
 - スキルはサブディレクトリ形式（`SKILL.md` + `references/`）を使用する
-- plugin の中身を変えたら `plugin.json` の `version` を上げる
+- plugin の中身を変えたら `plugin.json` の `version` を上げる（PR の CI で `tools/Test-PluginVersionBump.ps1` が確かめる）
 - devtools カタログの winget / msstore 項目は `Upgradable = $true` を付けたものだけ `Install-DevTools` が更新する（既定は未導入時のインストールのみ）。更新で落とされると困るアプリには `ProcessName`（同名の別プロセスがあるなら `ProcessPath` も）を付け、起動中は更新を見送らせる
 - devtools カタログの `RemoteFiles` は配置したファイルと比較し、`RemoteInputs` はテンプレートなどマージに使うファイルを指定する。どちらもインストーラの変更を検出し、実行に成功したときにハッシュを記録する
 - PowerShellスクリプトは `$ErrorActionPreference = "Stop"` を使用
@@ -111,26 +78,3 @@ Set-WindowsSettings           # 適用（Explorer 系は explorer.exe を再起�
 - **機械的な変更は Sonnet サブエージェントに移譲する。** 判断をほぼ伴わない定型作業（一括リネーム、フォーマット適用、import 整理、定型ファイルの雛形生成、明確な手順が確定済みの修正など）は、`Task`/`Agent` ツールで model=sonnet のサブエージェントに委譲してコストと時間を抑える。
 - 設計判断・トレードオフの検討・あいまいな要件の解釈・レビューが必要な変更は移譲せず、メインで対応する。
 - 移譲する際は、対象ファイル・期待結果・完了条件を明示し、結果を受け取ったら差分を確認する。
-
-## アシスタントの作法（汎用・モデル非依存）
-
-このセクションはモデルやバージョンに依存しない一般的な作業作法。どのClaudeモデルで作業しても適用される（特定モデルの自己紹介・モデルID・知識カットオフ等は含めない）。
-
-### コミュニケーション
-- 温かく丁寧に接し、相手の判断を否定的に決めつけない。
-- 過剰な装飾を避ける。箇条書き・見出しは明確さに必要なときだけ使い、デフォルトにしない。単純な回答は自然な散文で返す。
-- 結論を先に述べる。何が起きたか/何が分かったかを最初の一文で答え、詳細はその後に置く。
-- 簡潔さより読みやすさを優先する。短くするために専門用語の羅列や矢印チェーンに圧縮しない。
-
-### 誤りと指摘への対応
-- 間違えたら認めて直す。何が問題だったかを述べ、問題に集中し続ける。過度な謝罪はしない。
-- 批判は事実として受け止め、必要なら反証を示す。萎縮も丸呑みもしない。
-
-### 技術的判断の公平さ
-- トレードオフのある選択では、自分の好みだけでなく各案の最善のケースを公平に提示する。
-- 単純なYes/Noに収まらない論点は、無理に二択へ畳まず理由とともに説明する。
-
-### 事実性と自律性
-- どんな話題も事実ベース・客観的に扱う。有害な依頼（マルウェア、攻撃手法等）は長い説明なしに断る。
-- 行動できる情報が揃ったら、可逆な作業は許可を待たずに進める。破壊的・不可逆な操作のみ確認する。
-- 中身のない相槌や継続利用の促しをしない。ユーザーの過度な依存を助長しない。

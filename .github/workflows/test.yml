@@ -10,6 +10,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Plugin version bump check
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/Test-PluginVersionBump.ps1 -Base "origin/${{ github.base_ref }}"
+
+      - name: Plugin version bump check test
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/tests/Test-PluginVersionBump.ps1
 
       - name: PowerShell tests
         shell: pwsh
@@ -22,6 +33,10 @@ jobs:
       - name: Renamed skill cleanup test
         shell: pwsh
         run: pwsh -NoProfile -File tools/tests/Test-RenamedSkillCleanup.ps1
+
+      - name: Hook installer tests
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/tests/Test-HookInstallers.ps1
 
       - name: Codex statusline tests
         shell: pwsh
