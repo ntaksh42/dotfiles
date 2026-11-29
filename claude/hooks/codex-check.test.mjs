@@ -44,7 +44,8 @@ test('Codex Stop detects edits and verification in the current turn', () => {
   const input = { ...stop, last_assistant_message: '実装しました。' }
   assert.equal(decideCodex('verify-check', input, rollout(shell('node --test'), prompt, edit)).decision, 'block')
   assert.equal(decideCodex('verify-check', input, rollout(prompt, edit, shell('node --test'))), undefined)
-  assert.equal(decideCodex('verify-check', input, rollout(prompt, edit, shell('Get-Content C:/skills/verify-before-done/SKILL.md'))), undefined)
+  assert.equal(decideCodex('verify-check', input, rollout(prompt, edit, shell('Get-Content C:/skills/verify-before-done/SKILL.md'))).decision, 'block')
+  assert.equal(decideCodex('verify-check', input, rollout(prompt, shell("sed -i 's/a/b/' x.ts"))).decision, 'block')
   assert.equal(decideCodex('verify-check', input, rollout(prompt)), undefined)
 })
 

@@ -1,10 +1,11 @@
 // Stop hook: ファイルを変えたターンで、検証を実行しないまま「完了した」「通った」と返信したら止めて、verify-before-done に沿って検証させる。
 // plugin や mod に依存しない単体スクリプト。~/.claude/settings.json の Stop に登録して使う（tools/Install-VerifyCheckHook.ps1）。
 // 止めるのは次のすべてを満たすときだけ:
-//   - このターン（最後の本物のユーザー入力より後）に Write / Edit / MultiEdit / NotebookEdit でファイルを変えた
+//   - このターン（最後の本物のユーザー入力より後）に Write / Edit / MultiEdit / NotebookEdit か、
+//     ファイルへ書き込む Bash / PowerShell のコマンド（sed -i、リダイレクト、tee、Set-Content など）でファイルを変えた
 //   - 返信に完了の言い方（完了しました、直りました、通りました、fixed など）がある
 //   - 返信に未検証の断り（未検証、試していない など）が無い
-//   - このターンに verify-before-done を読み込んでおらず、検証らしいコマンド（テスト・ビルド・lint）も実行していない
+//   - このターンに検証らしいコマンド（テスト・ビルド・lint）を実行していない。verify-before-done を読み込んだだけでは通さない
 // stop_hook_active のとき（同じターンで既に止めた後）とサブエージェントは通す。
 // 環境変数 VERIFY_CHECK=off で無効にできる。失敗したときは何もしない（hook で作業を止めない）。
 import { readFileSync } from 'node:fs'
@@ -15,6 +16,19 @@ const SKILL_NAME = 'verify-before-done'
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
 const CLAIM = /完了しました|完了です|実装しました|直りました|直しました|修正しました|解消しました|通りました|通ります|通過しました|パスしました|成功しました|動きました|動作しました|動くようになりました|ビルドできました|\b(fixed|all tests pass(ed)?|tests pass|works now|done)\b/i
 const UNVERIFIED = /未検証|検証していません|検証できていません|試していません|確かめていません|確認していません|実行していません|unverified|not (yet )?(tested|verified)/i
+// ファイルへ書き込むシェルのコマンド。引用符の中身とヒアドキュメントの本文は判定の前に取り除く
+const WRITE_COMMAND = new RegExp([
+  String.raw`\b(sed|perl)\s+(-\S+\s+)*-\w*i`,
+  String.raw`\btee\b`,
+  String.raw`\b(Set-Content|Add-Content|Out-File|Clear-Content)\b`,
+  String.raw`\bNew-Item\b[^|;]*-ItemType\s+File\b`,
+  String.raw`\[(System\.)?IO\.File\]::(Write|Append)All`,
+  String.raw`\bgit\s+apply\b`,
+  String.raw`(?<![\w-])patch\s+-`,
+].join('|'), 'i')
+// リダイレクトの書き込み先。2>、>&、/dev/null、$null、NUL への出力は除く
+const REDIRECT = /(?:^|[^\d>&=<-])1?>>?(?!&)\s*(?!\/dev\/null\b|\$null\b|NUL\b)[^\s|&;<>()]+/i
+
 const VERIFY_COMMAND = new RegExp([
   String.raw`\b(pytest|vitest|jest|mocha|tsc|eslint|ruff|mypy|shellcheck|Invoke-Pester|msbuild)\b`,
   String.raw`\bnode\s+--test\b`,
@@ -55,6 +69,27 @@ export function toolUsesThisTurn(transcriptLines) {
     .flatMap(e => e.message.content.filter(b => b?.type === 'tool_use'))
 }
 
+function stripQuotedAndHeredoc(command) {
+  let text = String(command ?? '')
+  // ヒアドキュメントの本文 (<<EOF から EOF の行まで)。開始行は残す
+  text = text.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2[ \t]*(?=\r?\n|$)/g, '<<$2$3')
+  // PowerShell の here-string
+  text = text.replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, 'Q')
+  // 引用符の中身。書き込み先が引用符付きのパスでも判定できるよう、Q を残す
+  return text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, 'Q')
+}
+
+export function isWriteCommand(command) {
+  const text = stripQuotedAndHeredoc(command)
+  return WRITE_COMMAND.test(text) || REDIRECT.test(text)
+}
+
+export function editedFiles(uses) {
+  return uses.some(b =>
+    EDIT_TOOLS.has(b.name) ||
+    (/^(Bash|PowerShell)$/.test(String(b.name)) && isWriteCommand(b.input?.command)))
+}
+
 export function isVerifyCommand(command) {
   return VERIFY_COMMAND.test(String(command ?? ''))
 }
@@ -70,10 +105,8 @@ export function decide(input, transcriptText) {
   if (!claimsDone(input.last_assistant_message)) return undefined
   if (transcriptText === undefined) return undefined
   const uses = toolUsesThisTurn(transcriptText.split('\n'))
-  if (!uses.some(b => EDIT_TOOLS.has(b.name))) return undefined
-  const verified = uses.some(b =>
-    (b.name === 'Skill' && String(b.input?.skill ?? '').endsWith(SKILL_NAME)) ||
-    (/^(Bash|PowerShell)$/.test(String(b.name)) && isVerifyCommand(b.input?.command)))
+  if (!editedFiles(uses)) return undefined
+  const verified = uses.some(b => /^(Bash|PowerShell)$/.test(String(b.name)) && isVerifyCommand(b.input?.command))
   if (verified) return undefined
   return {
     decision: 'block',

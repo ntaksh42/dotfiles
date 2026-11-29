@@ -101,15 +101,20 @@ test('差し込み文は文の数で目安を伝え、hook を通る実例を添
   assert.ok(measure(example).chars <= 200)
 })
 
-test('会話の目安は共通ルール・choose-form.py・差し込み文で同じ値', () => {
+test('会話の目安は choose-form.py と差し込み文で同じ値', () => {
   const root = new URL('../../', import.meta.url)
-  const rules = readFileSync(new URL('claude/CLAUDE.global.md', root), 'utf8')
   const form = readFileSync(new URL('claude/skills/report-to-user/scripts/choose-form.py', root), 'utf8')
   const ctx = remind({ hook_event_name: 'UserPromptSubmit' }).hookSpecificOutput.additionalContext
   const [, lines, chars] = ctx.match(/結論 1 文と (\d+) 行・(\d+) 字までを目安/)
-  assert.match(rules, new RegExp(`結論の 1 文と ${lines} 行・${chars} 字に収まる`))
   assert.match(form, new RegExp(`^CHAT_LINES = ${lines}$`, 'm'))
   assert.match(form, new RegExp(`^CHAT_CHARS = ${chars}$`, 'm'))
+})
+
+test('共通ルールには報告の数値を書かない (数値は hook の差し込み文だけに置く)', () => {
+  const rules = readFileSync(new URL('../CLAUDE.global.md', import.meta.url), 'utf8')
+  const report = rules.slice(rules.indexOf('# 報告'), rules.indexOf('\n# ', rules.indexOf('# 報告')))
+  assert.match(report, /report-to-user/)
+  assert.doesNotMatch(report, /\d+\s*(行|字|件|個)/)
 })
 
 test('サブエージェントと REPLY_CHECK=off では差し込まない', () => {

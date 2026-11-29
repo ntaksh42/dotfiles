@@ -19,6 +19,10 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File tools/tests/Test-InstallAgentInstructions.ps1
 
+      - name: Renamed skill cleanup test
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/tests/Test-RenamedSkillCleanup.ps1
+
       - name: Codex statusline tests
         shell: pwsh
         run: pwsh -NoProfile -File app-settings/codex-statusline/tests/Test-Statusline.ps1
