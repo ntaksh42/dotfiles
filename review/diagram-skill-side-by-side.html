@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- review-sheet-format: v6 -->
+
+<title>図解スキルの比較と統合案</title>
+<style>
+:root{--ink:#212529;--sheet-muted:#64707C;--line:#DEE2E6;--paper:#FFFFFF;--paper-dim:#F6F8FA;--sheet-accent:#2563EB;--red:#DC2626}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans JP','Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic UI',Meiryo,sans-serif;font-size:15px;line-height:1.8;margin:0;border-top:5px solid var(--red);padding:20px 24px 40px}
+:focus-visible{outline:2px solid var(--sheet-accent);outline-offset:2px}
+main{max-width:1200px;margin:0 auto}
+.kicker{display:flex;width:fit-content;align-items:center;font-size:13px;font-weight:700;line-height:1;padding:6px 12px;border-radius:4px;margin:0 0 10px;background:color-mix(in srgb,var(--red) 10%,transparent);color:var(--red);letter-spacing:.04em;white-space:nowrap}
+h1{font-size:28px;line-height:1.45;font-weight:700;margin:10px 0 14px;text-wrap:balance}
+h2{font-size:19px;line-height:1.45;margin:0 0 10px}
+p{margin:8px 0}
+a{color:var(--sheet-accent)}
+.concl{border-left:3px solid var(--red);background:var(--paper-dim);border-radius:0 6px 6px 0;padding:10px 16px}
+.red{color:var(--red)}
+.m{color:var(--sheet-muted);font-size:12.5px;line-height:1.7}
+.mono{font-family:'IBM Plex Mono',Menlo,monospace;font-size:13.5px}
+.gl{font-size:12.5px;color:var(--sheet-muted);line-height:1.75;border-left:2px solid var(--line);padding-left:10px;margin:8px 0}
+.btn{display:inline-block;border:1px solid var(--sheet-accent);color:var(--sheet-accent);background:var(--paper);border-radius:6px;padding:4px 14px;font-size:13px;text-decoration:none;cursor:pointer;font-family:inherit;line-height:1.7}
+.btn:hover{background:var(--paper-dim)}
+figure{margin:14px 0 6px}
+figcaption{font-size:12.5px;color:var(--sheet-muted);line-height:1.6;padding-top:4px}
+svg{max-width:100%;height:auto;display:block}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.6;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{font-size:11.5px;letter-spacing:.06em;color:var(--sheet-muted);font-weight:500;white-space:nowrap;border-bottom:1.5px solid var(--ink)}
+td.n{font-family:'IBM Plex Mono',Menlo,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 16px;margin:24px 0 10px}
+summary{cursor:pointer;color:var(--sheet-accent);font-weight:500;font-size:13.5px}
+/* 論点 (#p1, #p2, …) — 人が決める場所。左の赤線と番号で場所を示す */
+.pick{display:grid;grid-template-columns:3.4em 1fr;gap:8px;margin:10px 0 0;font-size:14px}
+.pick>b{font-size:11.5px;text-align:center;border-radius:4px;height:20px;line-height:20px;margin-top:3px;background:var(--red);color:#fff}
+.pick.alt>b{background:none;color:var(--sheet-muted);border:1px solid var(--line);line-height:18px}
+.pick.alt{color:var(--sheet-muted);margin-top:2px}
+.pt{border-left:5px solid var(--red);padding-left:18px;margin:36px 0}
+.pt .no{font-family:'IBM Plex Mono',Menlo,monospace;font-weight:600;color:var(--red);margin-right:6px}
+/* overlay 注記 (赤を画像の上に乗せる部品 — 座標は画像に対する %) */
+.shotwrap{position:relative;line-height:0;margin:8px 0 4px}
+.shotwrap img{width:100%;border:1px solid var(--line);border-radius:8px;display:block}
+.shotwrap .mark{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border:2.5px solid var(--red);border-radius:50%;background:rgba(255,255,255,.78);color:var(--red);font:600 13px/21px 'IBM Plex Mono',Menlo,monospace;text-align:center}
+.shotwrap .lbl{position:absolute;transform:translateX(-50%);background:var(--red);color:#fff;font:700 11px/1.5 sans-serif;padding:2px 8px;border-radius:4px;white-space:nowrap}
+/* A/B 対比 (選択肢の対立軸を並べる部品) */
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ab figure{margin:0}.ab figcaption{font-size:12.5px;color:var(--sheet-muted);line-height:1.6;padding-top:4px}
+@media (max-width:900px){.ab{grid-template-columns:1fr}}
+del{color:var(--sheet-muted)}
+@media print{summary{color:var(--ink)}details{border:none;padding:0}details[open] summary{display:none}}
+
+.demo{border:1px solid var(--line);border-radius:9px;background:var(--paper-dim);padding:14px;min-width:0;display:flex;flex-direction:column}
+.demo figcaption{margin-top:auto;padding-top:8px}
+.demo h3{font-size:16px;line-height:1.4;margin:0 0 8px}
+.demo h3 a{color:var(--ink);text-decoration-color:var(--line);text-underline-offset:3px}
+.demo h3 a:hover{color:var(--sheet-accent)}
+.demo.integrated{border-color:color-mix(in srgb,var(--red) 45%,var(--line));background:var(--paper)}
+.demo svg{width:100%;margin-inline:auto;max-width:485px}
+.demo svg text{fill:var(--ink);text-anchor:middle;font-size:14px}
+.demo svg .actor{font-weight:700;font-size:15px}
+.demo svg .micro,.demo svg .note{font-size:12.5px}
+.demo svg .note{text-anchor:end}
+.demo svg .count{font-size:38px;font-weight:700}
+.demo svg .outcome{fill:var(--red);font-weight:700}
+.demo svg path{fill:none;stroke:var(--sheet-muted);stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
+.demo svg .life{stroke:var(--line);stroke-dasharray:4 4}
+.demo svg .failed{stroke-dasharray:5 4}
+.demo svg .node{stroke:var(--line);fill:var(--paper)}
+.demo svg .result{stroke:var(--red);fill:color-mix(in srgb,var(--red) 6%,var(--paper))}
+.demo svg .accent-stroke{stroke:var(--red)}
+.switch{border:0;padding:0;margin:0;min-width:0}
+.stage-controls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
+.stage-controls button{font-family:inherit;cursor:pointer;display:inline-block;padding:2px 9px;background:var(--paper);border:1px solid var(--line);border-radius:5px;color:var(--ink);font-size:13px;line-height:1.65;white-space:nowrap}
+.stage-controls button:hover{border-color:var(--sheet-accent)}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.stage-note{display:none;border-top:1px solid var(--line);padding-top:7px;margin:0;line-height:1.55;font-size:13px}
+.sketch-frame{display:none}
+.sketch-demo .stage-content{display:flex;flex-direction:column;justify-content:space-between;min-height:300px}
+.sketch-demo .stage-content svg{margin-block:auto}
+.combined .phase path,.combined .phase rect{transition:opacity .16s ease-in-out}
+.switch[data-stage="all"] .stage-content .stage-note.all,.switch[data-stage="all"] .stage-content .sketch-frame.all{display:block}
+.stage-controls button[aria-pressed="true"]{border-color:var(--sheet-accent);color:var(--sheet-accent);font-weight:700;background:color-mix(in srgb,var(--sheet-accent) 5%,var(--paper))}
+
+.switch[data-stage="s1"] .stage-content .stage-note.s1,.switch[data-stage="s1"] .stage-content .sketch-frame.s1{display:block}
+.stage-controls button[aria-pressed="true"]{border-color:var(--sheet-accent);color:var(--sheet-accent);font-weight:700;background:color-mix(in srgb,var(--sheet-accent) 5%,var(--paper))}
+
+.switch[data-stage="s2"] .stage-content .stage-note.s2,.switch[data-stage="s2"] .stage-content .sketch-frame.s2{display:block}
+.stage-controls button[aria-pressed="true"]{border-color:var(--sheet-accent);color:var(--sheet-accent);font-weight:700;background:color-mix(in srgb,var(--sheet-accent) 5%,var(--paper))}
+
+.switch[data-stage="s3"] .stage-content .stage-note.s3,.switch[data-stage="s3"] .stage-content .sketch-frame.s3{display:block}
+.stage-controls button[aria-pressed="true"]{border-color:var(--sheet-accent);color:var(--sheet-accent);font-weight:700;background:color-mix(in srgb,var(--sheet-accent) 5%,var(--paper))}
+
+.combined[data-stage="s1"] .stage-content .phase:not(.s1) > :not(text){opacity:.38}
+.combined[data-stage="s1"] .stage-content .phase:not(.s1) > text{fill:var(--sheet-muted);font-weight:400}
+.combined[data-stage="s2"] .stage-content .phase:not(.s2) > :not(text){opacity:.38}
+.combined[data-stage="s2"] .stage-content .phase:not(.s2) > text{fill:var(--sheet-muted);font-weight:400}
+.combined[data-stage="s3"] .stage-content .phase:not(.s3) > :not(text){opacity:.38}
+.combined[data-stage="s3"] .stage-content .phase:not(.s3) > text{fill:var(--sheet-muted);font-weight:400}
+@media(max-width:550px){body{padding:16px 12px 24px}.pt{padding-left:8px}.demo{padding:10px}.sketch-demo .stage-content{min-height:0}}
+@media(prefers-reduced-motion:reduce){.combined .phase path,.combined .phase rect{transition:none}}
+@media print{.stage-controls{display:none}.combined .phase > :not(text){opacity:1!important}}
+
+</style></head>
+<body><main>
+
+<div class="kicker">✎ REVIEW · 2026-11-27</div>
+<h1>図は一目で結論が分かり、必要なら順に追える</h1>
+<div class="concl">公開スキルから手法を一つずつ選び、同じ架空の不具合を4通りに描いた。統合案は、やり取りの順序、異常箇所への注釈、段階を追う操作を組み合わせた。</div>
+
+<section class="pt" id="p1">
+  <h2><span class="no">①</span>やり取りを追う図と、結果が目に入る図</h2>
+  <div class="ab">
+    <figure class="demo">
+      <h3><a href="https://github.com/cathrynlavery/diagram-design/blob/main/skills/diagram-design/references/type-sequence.md">diagram-design</a> を参考に、やり取りを時系列で</h3>
+      <svg class="sequence" viewBox="0 0 420 242" role="img" aria-label="画面がサーバーに保存を依頼します。1件保存されますが、応答は届きません。画面が再試行し、同じ記事が2件になります。">
+  <rect class="node" x="30" y="9" width="112" height="30" rx="5"/>
+  <rect class="node" x="278" y="9" width="112" height="30" rx="5"/>
+  <text class="actor" x="86" y="29">画面</text><text class="actor" x="334" y="29">サーバー</text>
+  <path class="life" d="M86 40V224M334 40V224"/>
+  <g class="phase s1">
+    <text x="210" y="61">保存を依頼</text>
+    <path d="M86 70H334m-8-4 8 4-8 4"/>
+    <rect class="node" x="283" y="81" width="102" height="26" rx="4"/>
+    <text x="334" y="99">記事が1件</text>
+  </g>
+  <g class="phase s2">
+    <text x="210" y="126">応答が届かない</text>
+    <path class="failed" d="M334 136H101"/>
+    <path d="M94 131l-10 10m0-10 10 10"/>
+  </g>
+  <g class="phase s3">
+    <text x="210" y="170">画面が再試行</text>
+    <path d="M86 179H334m-8-4 8 4-8 4"/>
+    <rect class="result" x="274" y="194" width="120" height="32" rx="5"/>
+    <text class="outcome" x="334" y="215">同じ記事が2件</text>
+    
+  </g>
+</svg>
+      <figcaption>時系列の図。誰が依頼し、どの応答が届かなかったかを追える。</figcaption>
+    </figure>
+    <figure class="demo">
+      <h3><a href="https://github.com/nicobailon/visual-explainer/blob/main/plugins/visual-explainer/references/diagrams.md">visual-explainer</a> を参考に、増えた1件に注釈</h3>
+      <svg class="editorial" viewBox="0 0 420 242" role="img" aria-label="1回目の保存で記事は1件。応答が届かず再試行した後は記事が2件。2件目が余分に作られます。">
+  <text class="actor" x="83" y="36">1回目の保存</text>
+  <text class="actor" x="337" y="36">再試行のあと</text>
+  <text class="count" x="83" y="92">1件</text>
+  <text class="count outcome" x="337" y="92">2件</text>
+  <path d="M135 74H284m-8-4 8 4-8 4"/>
+  <text class="micro" x="210" y="62">応答が届かず再試行</text>
+  <g transform="translate(58 110)">
+    <rect class="node" x="0" y="0" width="50" height="52" rx="5"/><path d="M11 16h27m-27 10h27m-27 10h16"/>
+  </g>
+  <g transform="translate(282 110)">
+    <rect class="node" x="0" y="0" width="50" height="52" rx="5"/><path d="M11 16h27m-27 10h27m-27 10h16"/>
+    <rect class="result" x="60" y="0" width="50" height="52" rx="5"/><path class="accent-stroke" d="M71 16h27m-27 10h27m-27 10h16"/>
+  </g>
+  <path class="accent-stroke" d="M367 163v32h-32"/>
+  <text class="outcome note" x="327" y="200" text-anchor="end">再試行で同じ記事が増えた</text>
+</svg>
+      <figcaption>結果を先に見せる図。増えた1件のすぐ横に理由を置く。</figcaption>
+    </figure>
+  </div>
+  <p class="pick"><b>推奨</b><span>時系列の図に注釈を添える。原因を追う順序と、目を向ける箇所を同時に示せる。<br><a href="#integrated-demo">統合案を見る</a></span></p>
+  <p class="pick alt"><b>他案</b><span>結果を先に見せる図は、影響だけをすぐ伝えたい報告に向く。</span></p>
+</section>
+
+<section class="pt" id="p2">
+  <h2><span class="no">②</span>一段ずつ見る図と、全体の中で追う図</h2>
+  <div class="ab">
+    <figure class="demo sketch-demo">
+      <h3><a href="https://github.com/ddkbs/sketchy/blob/main/skill/SKILL.md">Sketchy</a> を参考に、一段ずつ進む操作</h3>
+      <fieldset class="switch sketch-demo" data-stage="s1">
+  <legend class="visually-hidden">Sketchy 案の表示段階</legend>
+  <div class="stage-controls"><button type="button" data-stage-option="s1" aria-pressed="true">保存</button><button type="button" data-stage-option="s2" aria-pressed="false">応答なし</button><button type="button" data-stage-option="s3" aria-pressed="false">再試行</button></div>
+  <div class="stage-content">
+    <div class="sketch-frame s1">
+  <svg class="sketch" viewBox="0 0 420 175" role="img" aria-label="サーバーが記事を1件保存する。">
+    <path class="node" d="M19 36l121 1 1 55-122 1z"/>
+    <path class="node" d="M280 36l120 1 1 55-121 1z"/>
+    <text class="actor" x="80" y="68">画面</text>
+    <text class="actor" x="340" y="68">サーバー</text>
+    <path d="M142 68H278m-8-4 8 4-8 4"/>
+    <text x="210" y="54">保存を依頼</text>
+    <text class="" x="340" y="119">記事が1件</text>
+    <path class="life" d="M340 93v10"/>
+  </svg>
+</div>
+<div class="sketch-frame s2">
+  <svg class="sketch" viewBox="0 0 420 175" role="img" aria-label="画面には保存結果が届かない。">
+    <path class="node" d="M19 36l121 1 1 55-122 1z"/>
+    <path class="node" d="M280 36l120 1 1 55-121 1z"/>
+    <text class="actor" x="80" y="68">画面</text>
+    <text class="actor" x="340" y="68">サーバー</text>
+    <path class="failed" d="M280 68H151"/><path d="M144 63l-10 10m0-10 10 10"/>
+    <text x="210" y="54">応答が届かない</text>
+    <text class="" x="340" y="119">記事は1件</text>
+    <path class="life" d="M340 93v10"/>
+  </svg>
+</div>
+<div class="sketch-frame s3">
+  <svg class="sketch" viewBox="0 0 420 175" role="img" aria-label="画面がもう一度依頼し、サーバーが2件目を作る。">
+    <path class="node" d="M19 36l121 1 1 55-122 1z"/>
+    <path class="result" d="M280 36l120 1 1 55-121 1z"/>
+    <text class="actor" x="80" y="68">画面</text>
+    <text class="actor" x="340" y="68">サーバー</text>
+    <path d="M142 68H278m-8-4 8 4-8 4"/>
+    <text x="210" y="54">再度保存を依頼</text>
+    <text class="outcome" x="340" y="119">同じ記事が2件</text>
+    <path class="life" d="M340 93v10"/>
+  </svg>
+</div>
+    
+    <p class="stage-note s1">サーバーが記事を1件保存する。</p>
+    <p class="stage-note s2">画面には保存結果が届かない。</p>
+    <p class="stage-note s3">画面がもう一度依頼し、サーバーが2件目を作る。</p>
+  </div>
+</fieldset>
+      <figcaption>一段ずつ表示。上のボタンで保存から再試行まで進める。</figcaption>
+    </figure>
+    <figure class="demo integrated" id="integrated-demo">
+      <h3>統合案</h3>
+      <fieldset class="switch combined" data-stage="all">
+  <legend class="visually-hidden">統合案の表示段階</legend>
+  <div class="stage-controls"><button type="button" data-stage-option="all" aria-pressed="true">全体</button><button type="button" data-stage-option="s1" aria-pressed="false">保存</button><button type="button" data-stage-option="s2" aria-pressed="false">応答なし</button><button type="button" data-stage-option="s3" aria-pressed="false">再試行</button></div>
+  <div class="stage-content">
+    <svg class="sequence" viewBox="0 0 420 242" role="img" aria-label="画面がサーバーに保存を依頼します。1件保存されますが、応答は届きません。画面が再試行し、同じ記事が2件になります。">
+  <rect class="node" x="30" y="9" width="112" height="30" rx="5"/>
+  <rect class="node" x="278" y="9" width="112" height="30" rx="5"/>
+  <text class="actor" x="86" y="29">画面</text><text class="actor" x="334" y="29">サーバー</text>
+  <path class="life" d="M86 40V224M334 40V224"/>
+  <g class="phase s1">
+    <text x="210" y="61">保存を依頼</text>
+    <path d="M86 70H334m-8-4 8 4-8 4"/>
+    <rect class="node" x="283" y="81" width="102" height="26" rx="4"/>
+    <text x="334" y="99">記事が1件</text>
+  </g>
+  <g class="phase s2">
+    <text x="210" y="126">応答が届かない</text>
+    <path class="failed" d="M334 136H101"/>
+    <path d="M94 131l-10 10m0-10 10 10"/>
+  </g>
+  <g class="phase s3">
+    <text x="210" y="170">画面が再試行</text>
+    <path d="M86 179H334m-8-4 8 4-8 4"/>
+    <rect class="result" x="274" y="194" width="120" height="32" rx="5"/>
+    <text class="outcome" x="334" y="215">同じ記事が2件</text>
+    <text class="note" x="258" y="215" text-anchor="end">最初の保存が残っている</text>
+  </g>
+</svg>
+    <p class="stage-note all">応答が届かず、再試行で同じ記事が2件できる。</p>
+    <p class="stage-note s1">サーバーが記事を1件保存する。</p>
+    <p class="stage-note s2">画面には保存結果が届かない。</p>
+    <p class="stage-note s3">画面がもう一度依頼し、サーバーが2件目を作る。</p>
+  </div>
+</fieldset>
+      <figcaption>全体を先に表示。ボタンで選んだ段階を、同じ図の中で強調する。</figcaption>
+    </figure>
+  </div>
+  <p class="pick"><b>推奨</b><span>統合案。最初に結論を読み取れ、応答が届かなかった箇所にもすぐ戻れる。</span></p>
+  <p class="pick alt"><b>他案</b><span>一段ずつ表示する図は、初めて仕組みを学ぶ人が順番に追いやすい。</span></p>
+</section>
+
+<details><summary>作例の前提と報告への取り入れ方</summary>
+  <p>4枚は手作りの作例で、各スキルにはほかの表現方法もある。普段の報告では、まず全体を示し、重要な箇所に注釈を付ける。順に追う必要がある図に切り替え操作を加える。</p>
+</details>
+</main>
+<script>
+for (const demo of document.querySelectorAll('.switch')) {
+  const buttons = [...demo.querySelectorAll('[data-stage-option]')];
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      demo.dataset.stage = button.dataset.stageOption;
+      for (const option of buttons) {
+        option.setAttribute('aria-pressed', String(option === button));
+      }
+    });
+  }
+}
+</script>
+</body></html>
