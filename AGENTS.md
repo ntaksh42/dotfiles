@@ -58,7 +58,7 @@ pwsh -NoProfile -File tools/Install-ReplyCheckHook.ps1
 # Install-DevTools の 'japanese hook' でも入る。単体テストは node --test claude/hooks/japanese-check.test.mjs
 pwsh -NoProfile -File tools/Install-JapaneseHook.ps1
 
-# ファイルを変えたターンで、検証（テスト・ビルド・lint）を実行せず verify-before-done も読み込まないまま
+# ファイルを変えた（Bash・PowerShell による書き込みを含む）ターンで、検証（テスト・ビルド・lint）を実行しないまま
 # 完了と返信したら止める Stop hook（claude/hooks/verify-check.mjs）を登録する。
 # Install-DevTools の 'verify-check hook' でも入る。単体テストは node --test claude/hooks/verify-check.test.mjs
 pwsh -NoProfile -File tools/Install-VerifyCheckHook.ps1

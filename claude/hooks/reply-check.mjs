@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url'
 const MAX_LINES = 7
 const MAX_BULLETS = 5
 const MAX_CHARS = 400
-// 会話の目安。上の上限より狭く取る (見積もりの誤差で止められないように)。共通ルール (claude/CLAUDE.global.md) と
-// report-to-user の choose-form.py の CHAT_LINES / CHAT_CHARS も同じ値にする
+// 会話の目安。上の上限より狭く取る (見積もりの誤差で止められないように)。report-to-user の choose-form.py の
+// CHAT_LINES / CHAT_CHARS も同じ値にする。数値はこの hook と choose-form.py だけに置き、共通ルール (claude/CLAUDE.global.md) には書かない
 const TARGET_LINES = 3
 const TARGET_CHARS = 200
 // モデルは書きながら字数を数えられないので、目安は文の数で伝え、合格する返信の実例を添える
