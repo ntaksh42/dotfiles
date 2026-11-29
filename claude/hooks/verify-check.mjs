@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { toolUsesThisTurn } from './transcript.mjs'
 
 const SKILL_NAME = 'verify-before-done'
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
@@ -38,36 +39,6 @@ const VERIFY_COMMAND = new RegExp([
   String.raw`\bclaude\s+plugin\s+(validate|test)\b`,
   String.raw`\bTest-\w+`,
 ].join('|'), 'i')
-
-function parse(lines) {
-  const entries = []
-  for (const l of lines) {
-    try {
-      entries.push(JSON.parse(l))
-    } catch {
-      // 壊れた行は読み飛ばす
-    }
-  }
-  return entries
-}
-
-// 最後の本物のユーザー入力より後の、アシスタントのツール呼び出し
-export function toolUsesThisTurn(transcriptLines) {
-  const entries = parse(transcriptLines)
-  const isRealPrompt = e => {
-    if (e.type !== 'user' || e.isMeta || e.isSidechain) return false
-    const c = e.message?.content
-    if (typeof c === 'string') return c.trim() !== ''
-    return Array.isArray(c) && c.some(b => b?.type === 'text' && String(b.text ?? '').trim() !== '') && !c.some(b => b?.type === 'tool_result')
-  }
-  let start = 0
-  entries.forEach((e, i) => {
-    if (isRealPrompt(e)) start = i
-  })
-  return entries.slice(start)
-    .filter(e => e.type === 'assistant' && Array.isArray(e.message?.content))
-    .flatMap(e => e.message.content.filter(b => b?.type === 'tool_use'))
-}
 
 function stripQuotedAndHeredoc(command) {
   let text = String(command ?? '')

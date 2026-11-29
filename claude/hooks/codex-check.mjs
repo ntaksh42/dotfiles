@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decide as checkReply } from './reply-check.mjs'
+import { decide as checkReply, remind } from './reply-check.mjs'
+import { reinject } from './compact-reinject.mjs'
 import { decide as checkVerification } from './verify-check.mjs'
 import { decide as checkJapanese, needsSkill } from './japanese-check.mjs'
 
@@ -28,7 +29,7 @@ function patchEdits(command) {
   return edits
 }
 
-const skillRead = /\b(?:Get-Content|cat|type|sed|head|more|bat|rg)\b[^\n;]*?[\\/]((?:report-to-user|verify-before-done|japanese))[\\/]SKILL\.md\b/ig
+const skillRead = /\b(?:Get-Content|cat|type|sed|head|more|bat|rg)\b[^\n;]*?[\\/]([\w-]+)[\\/]SKILL\.md\b/ig
 
 function toolUse(name, input) {
   return { type: 'tool_use', name, input }
@@ -67,6 +68,19 @@ function adaptTranscript(text) {
 
 export function decideCodex(check, input, transcriptText) {
   const transcript = adaptTranscript(transcriptText)
+  // 毎ターンの入力時に、会話に書く返信の基準を差し込む
+  if (input.hook_event_name === 'UserPromptSubmit' && check === 'reply-check') return remind(input)
+  // compaction の後に Git の状態と、読み込んだ skill の名前を差し込む
+  if (input.hook_event_name === 'SessionStart' && check === 'compact-reinject') {
+    const result = reinject(input, transcript)
+    if (result) {
+      const output = result.hookSpecificOutput
+      output.additionalContext = output.additionalContext
+        .replace('Skill ツールで再度読み込めます', 'SKILL.md を開き直せます')
+        .replace('Skill ツールが呼び出した skill', '読み込んだ skill')
+    }
+    return result
+  }
   if (input.hook_event_name === 'Stop') {
     if (check === 'reply-check') return checkReply(input, transcript)
     if (check === 'verify-check') {

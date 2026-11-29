@@ -68,3 +68,21 @@ test('Codex PreToolUse accepts Bash tool input for Japanese issue text', () => {
   const input = { ...patch, tool_name: 'Bash', tool_input: { command: 'gh issue edit 10 --body "手順を追加します。"' } }
   assert.equal(decideCodex('japanese-check', input, rollout(prompt)).hookSpecificOutput.permissionDecision, 'deny')
 })
+
+test('Codex UserPromptSubmit injects the reply guide', () => {
+  const result = decideCodex('reply-check', { hook_event_name: 'UserPromptSubmit', turn_id: 'turn-1', prompt: 'hi' }, undefined)
+  assert.equal(result.hookSpecificOutput.hookEventName, 'UserPromptSubmit')
+  assert.match(result.hookSpecificOutput.additionalContext, /^\[reply-check\]/)
+})
+
+test('Codex SessionStart after compaction reinjects Git state and skills read through the shell', () => {
+  const cwd = fileURLToPath(new URL('../../', import.meta.url))
+  const input = { hook_event_name: 'SessionStart', source: 'compact', cwd }
+  const result = decideCodex('compact-reinject', input, rollout(prompt, shell('Get-Content C:/skills/harness/SKILL.md')))
+  const context = result.hookSpecificOutput.additionalContext
+  assert.equal(result.hookSpecificOutput.hookEventName, 'SessionStart')
+  assert.match(context, /Git/)
+  assert.match(context, /^harness$/m)
+  assert.doesNotMatch(context, /Skill ツール/)
+  assert.equal(decideCodex('compact-reinject', { ...input, source: 'startup' }, rollout(prompt)), undefined)
+})
