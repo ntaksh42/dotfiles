@@ -2,9 +2,11 @@
   "name": "dotfiles-skills-eval",
   "description": "Local evaluation of the standalone dotfiles skills.",
   "skills": [
+    "./build-verify-skill",
     "./harness",
     "./japanese",
     "./plan-and-delegate",
+    "./prevent-repeat-mistakes",
     "./report-to-user",
     "./root-cause-debug",
     "./verify-before-done"

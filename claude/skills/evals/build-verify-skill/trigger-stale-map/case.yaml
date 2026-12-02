@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: build-verify-skill-trigger-stale-map
+tags: [build-verify-skill, should-trigger]
+execution:
+  prompt: >-
+    features フォルダにある機能マップが画面の変更に追いついていません。検証スキルをいまの実装に合わせて更新してください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?build-verify-skill"'
+    min: 1

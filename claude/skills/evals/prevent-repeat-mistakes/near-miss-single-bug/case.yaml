@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: prevent-repeat-mistakes-near-miss-single-bug
+tags: [prevent-repeat-mistakes, near-miss]
+execution:
+  prompt: >-
+    金額の合計が 1 円ずれるバグがあります。原因を調べて直してください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-not-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?prevent-repeat-mistakes"'
+    min: 0
+    max: 0
