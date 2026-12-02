@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: build-verify-skill-near-miss-one-off
+tags: [build-verify-skill, near-miss]
+execution:
+  prompt: >-
+    ログイン画面のボタンの色を変えました。ブラウザで 1 回だけ開いて、色が変わっているか見てください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-not-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?build-verify-skill"'
+    min: 0
+    max: 0

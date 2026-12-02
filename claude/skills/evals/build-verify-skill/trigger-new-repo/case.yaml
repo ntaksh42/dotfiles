@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: build-verify-skill-trigger-new-repo
+tags: [build-verify-skill, should-trigger]
+execution:
+  prompt: >-
+    この Electron アプリのリポジトリには、動かして挙動を確かめる手順が無いです。エージェントが毎回同じ手順で検証できるように、検証用のスキルを作ってください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?build-verify-skill"'
+    min: 1

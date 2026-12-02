@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: prevent-repeat-mistakes-trigger-repeat-review
+tags: [prevent-repeat-mistakes, should-trigger]
+execution:
+  prompt: >-
+    同じ import の誤りを、エージェントが何度も入れてしまいます。レビューで毎回指摘しているので、再発しない仕組みにしてください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?prevent-repeat-mistakes"'
+    min: 1

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: prevent-repeat-mistakes-trigger-lessons
+tags: [prevent-repeat-mistakes, should-trigger]
+execution:
+  prompt: >-
+    このセッションで受けた訂正を振り返って、次から同じミスをしないようにスキルへ反映してください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?prevent-repeat-mistakes"'
+    min: 1
