@@ -272,6 +272,19 @@ function Test-DevToolProcessRunning {
     return ($processes.Count -gt 0)
 }
 
+# npm のグローバル導入版に更新があるかを返す。確認できなければ例外にする。
+function Test-DevToolNpmUpgradeAvailable {
+    param([Parameter(Mandatory)]$Tool)
+    # npm outdated は更新があるときも終了コード 1 を返すため、出力の JSON で判定する。
+    $json = (npm outdated -g $Tool.Id --json) -join "`n"
+    $exitCode = $LASTEXITCODE
+    $data = if ($json.Trim()) { $json | ConvertFrom-Json }
+    if ($data.error -or ($exitCode -ne 0 -and -not $data.($Tool.Id))) {
+        throw "npm outdated -g $($Tool.Id) failed with exit code $exitCode."
+    }
+    return [bool]$data.($Tool.Id)
+}
+
 # Detect whether a catalog tool is installed
 function Test-ToolInstalled {
     param([Parameter(Mandatory)]$Tool)
@@ -567,6 +580,9 @@ function Install-DevTools {
                 # winget 管理のものは Upgradable を付けたものだけ更新対象にする。
                 if (-not $tool.Upgradable) { continue }
                 if (-not (Test-DevToolWingetUpgradeAvailable $tool)) { continue }
+            }
+            elseif ($tool.Backend -eq 'npm') {
+                if (-not $tool.Upgradable -or -not (Test-DevToolNpmUpgradeAvailable $tool)) { continue }
             }
             elseif ($tool.Backend -ne 'script') { continue }
             elseif ($tool.Repo) {

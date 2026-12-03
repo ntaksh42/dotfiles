@@ -51,7 +51,7 @@ try {
         'winget'        = 'Id', 'Cmd', 'PostInstall', 'Upgradable', 'ProcessName', 'ProcessPath', 'SelfUpdate'
         'msstore'       = 'Id', 'Upgradable', 'ProcessName', 'ProcessPath'
         'pip'           = 'Id', 'Cmd'
-        'npm'           = 'Id', 'Cmd', 'RequiredCommand'
+        'npm'           = 'Id', 'Cmd', 'RequiredCommand', 'Upgradable'
         'psmodule'      = 'Id'
         'script'        = 'Id', 'Path', 'Args', 'RebootRequiredExitCode', 'RequiredCommand', 'Repo', 'VersionSource', 'InstallOnly', 'RemoteFiles', 'RemoteInputs', 'RemoteTree', 'AppxName', 'ProcessName'
         'remote-config' = 'RepoPath', 'Dest', 'StripCommentLines'

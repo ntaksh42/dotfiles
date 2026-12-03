@@ -150,6 +150,7 @@ if ($h.Throw) { throw $h.Throw }
         $line = 'npm ' + ($args -join ' ')
         $script:npmCalls.Add($line); Add-Event $line
         $global:LASTEXITCODE = Get-FakeExit $args
+        if ($args[0] -eq 'outdated') { $script:npmOutdated }
     }
     function Sync-DevToolSkills {
         $script:syncCount++; Add-Event 'sync'
@@ -203,6 +204,7 @@ if ($h.Throw) { throw $h.Throw }
         $script:downloads = [System.Collections.Generic.List[object]]::new()
         $script:answers = [System.Collections.Generic.Queue[string]]::new()
         $script:failIds = @{}
+        $script:npmOutdated = '{}'
         $script:marketplaces = @()
         $script:pluginList = @()
         $script:disabledPlugins = @()
@@ -443,6 +445,27 @@ if ($h.Throw) { throw $h.Throw }
         $script:DevTools = @((New-Tool 'AD' 'npm' @{ Cmd = 'ad'; RequiredCommand = 'npm' }))
         Invoke-Install -Yes
         (Get-Row 'AD').Result -ceq 'FAILED'
+    }
+    Test-Case 'npm: an outdated Upgradable tool is updated; a current one is left alone' {
+        Reset-Fake
+        Set-Present 'npm'
+        $script:DevTools = @((New-Tool 'AD' 'npm' @{ Cmd = 'ad'; RequiredCommand = 'npm'; Upgradable = $true }))
+        $script:installedNames = @('AD')
+        Invoke-Install -Yes
+        $current = (Get-Calls $script:npmCalls) -ceq 'npm outdated -g id.AD --json'
+        $script:npmCalls.Clear()
+        $script:npmOutdated = '{"id.AD":{"current":"1.0.0","latest":"1.1.0"}}'
+        Invoke-Install -Yes
+        $current -and (Get-Row 'AD').Action -ceq 'Updating' -and $script:npmCalls.Contains('npm install -g id.AD')
+    }
+    Test-Case 'npm: a failing update check is FAILED and installs nothing' {
+        Reset-Fake
+        Set-Present 'npm'
+        $script:DevTools = @((New-Tool 'AD' 'npm' @{ Cmd = 'ad'; RequiredCommand = 'npm'; Upgradable = $true }))
+        $script:installedNames = @('AD')
+        $script:npmOutdated = '{"error":{"code":"ENOTFOUND"}}'
+        Invoke-Install -Yes
+        (Get-Row 'AD').Action -ceq 'Checking' -and -not $script:npmCalls.Contains('npm install -g id.AD')
     }
     Test-Case 'Agent skill is synced when everything is installed, and its failure only warns' {
         Reset-Fake
