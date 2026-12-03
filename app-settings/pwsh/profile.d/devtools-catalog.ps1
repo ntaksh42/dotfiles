@@ -40,7 +40,7 @@ $script:DevTools = @(
     @{ Name = 'Terminal-Icons'; Backend = 'psmodule'; Id = 'Terminal-Icons' }
     @{ Name = 'gita'; Backend = 'script'; Id = 'https://github.com/ntaksh42/gita/releases/latest/download/install.ps1'; Path = (Join-Path $env:LOCALAPPDATA 'Programs\gita\gita.exe'); RebootRequiredExitCode = 3010; Repo = 'ntaksh42/gita'; VersionSource = 'command' }
     # Windows-Operation-Cli の後継。スキルは Sync-AgentDesktopSkill が CLI から書き出す。
-    @{ Name = 'agent-desktop'; Backend = 'npm'; Id = 'agent-desktop'; Cmd = 'agent-desktop'; RequiredCommand = 'npm' }
+    @{ Name = 'agent-desktop'; Backend = 'npm'; Id = 'agent-desktop'; Cmd = 'agent-desktop'; RequiredCommand = 'npm'; Upgradable = $true }
     @{ Name = 'git'; Backend = 'winget'; Id = 'Git.Git'; Cmd = 'git' }
     @{ Name = 'gh'; Backend = 'winget'; Id = 'GitHub.cli'; Cmd = 'gh' }
     @{ Name = 'Azure CLI'; Backend = 'winget'; Id = 'Microsoft.AzureCLI'; Cmd = 'az' }

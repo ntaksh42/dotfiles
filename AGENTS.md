@@ -68,7 +68,7 @@ claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag sho
 - hook を追加したら `claude/hooks/` に置き、`tools/Install-*Hook*.ps1` で settings.json に登録する
 - スキルはサブディレクトリ形式（`SKILL.md` + `references/`）を使用する
 - plugin の中身を変えたら `plugin.json` の `version` を上げる（PR の CI で `tools/Test-PluginVersionBump.ps1` が確かめる）
-- devtools カタログの winget / msstore 項目は `Upgradable = $true` を付けたものだけ `Install-DevTools` が更新する（既定は未導入時のインストールのみ）。更新で落とされると困るアプリには `ProcessName`（同名の別プロセスがあるなら `ProcessPath` も）を付け、起動中は更新を見送らせる
+- devtools カタログの winget / msstore / npm 項目は `Upgradable = $true` を付けたものだけ `Install-DevTools` が更新する（既定は未導入時のインストールのみ）。更新で落とされると困るアプリには `ProcessName`（同名の別プロセスがあるなら `ProcessPath` も）を付け、起動中は更新を見送らせる
 - devtools カタログの `RemoteFiles` は配置したファイルと比較し、`RemoteInputs` はテンプレートなどマージに使うファイルを指定する。どちらもインストーラの変更を検出し、実行に成功したときにハッシュを記録する
 - PowerShellスクリプトは `$ErrorActionPreference = "Stop"` を使用
 - settings.template.json のパスは JSON 文字列としての `\\` エスケープを使用（`\\\\` は過剰）
