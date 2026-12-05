@@ -166,10 +166,12 @@ def fence_html(lang: str, code: str, figure_wrap=True) -> str:
             figure = FIG.RENDER[lang](code)
         except ValueError as e:
             raise InputError(f'{e}{figure_example(lang)}') from None
-        return f'<div class="figure">{figure}</div>' if figure_wrap and lang != 'sequence' else figure
+        if lang == 'sequence':
+            return figure
+        return f'<div class="figure">{figure}</div>' if figure_wrap else f'<div class="lead">{figure}</div>'
     if lang == 'svg':
         svg = clean_svg(code)
-        return f'<div class="figure">{svg}</div>' if figure_wrap else svg
+        return f'<div class="figure">{svg}</div>' if figure_wrap else f'<div class="lead">{svg}</div>'
     if lang == 'mermaid':
         return f'<pre class="mermaid">{html.escape(code, quote=False)}</pre>'
     if lang == 'diff':

@@ -39,8 +39,9 @@ h1{font-size:28px;line-height:1.45;font-weight:700;margin:10px 0 14px;letter-spa
 .points li::before{content:"";position:absolute;left:.15em;top:.78em;width:6px;height:6px;border-radius:1px;background:var(--ag-muted)}
 h2{font-size:17px;color:var(--ag-ink);font-weight:700;margin:32px 0 10px}
 svg{display:block;margin:14px 0 4px;max-width:100%;height:auto}
-/* 冒頭の図は地を敷いて「図」として区切る */
-main>svg{background:var(--ag-dim);border-radius:10px;margin:18px 0 6px}
+/* 冒頭の図は地を敷いて「図」として区切る。狭い画面で縮めきれない図は、ページではなくこの枠を横にスクロールさせる */
+.lead{overflow-x:auto;margin:18px 0 6px}
+.lead>svg{background:var(--ag-dim);border-radius:10px;margin:0 auto}
 svg text{fill:var(--ag-ink);font-size:14px}
 svg .sub{fill:var(--ag-muted);font-size:12px}
 svg polyline{stroke:var(--ag-muted);fill:none;stroke-width:1.5}
@@ -138,11 +139,11 @@ h2.sec{font-size:19px;color:var(--ag-ink);letter-spacing:0;margin:40px 0 12px;pa
 pre{background:var(--ag-dim);border:1px solid var(--ag-line);border-radius:8px;padding:10px 14px;overflow-x:auto;font-family:'IBM Plex Mono',Consolas,monospace;font-size:13px;line-height:1.6}
 p code,li code,td code{background:var(--ag-dim);border:1px solid var(--ag-line);border-radius:4px;padding:0 4px}
 blockquote{border-left:3px solid var(--ag-muted);background:var(--ag-dim);border-radius:0 6px 6px 0;padding:8px 14px;font-size:14px}
-.figure,pre.mermaid{background:transparent;border:1px solid var(--ag-line);border-radius:8px;padding:14px;overflow-x:auto}
+.figure,pre.mermaid{background:transparent;border:1px solid var(--ag-line);border-radius:8px;padding:14px;overflow-x:auto;margin:14px 0}
 .figure svg,pre.mermaid svg{margin:0 auto}
 .sequence-figure{margin:14px 0}
 .sequence-scroll{overflow-x:auto}
-.sequence-scroll svg{width:clamp(calc(var(--sequence-width) * .72),100%,var(--sequence-width));max-width:none}
+.sequence-scroll svg{width:clamp(calc(var(--sequence-width) * .8),100%,var(--sequence-width));max-width:none}
 .sequence-actor{font-weight:600}
 svg .sequence-lane{stroke:var(--ag-line)}
 svg .sequence-note{font-weight:600}
@@ -254,13 +255,19 @@ if (location.hash === '#render-check') addEventListener('load', function () {
         boxes.push({ fig: i + 1, text: t.textContent.trim().slice(0, 30), over: Math.round(Math.max(host.x - b.x, b.x + b.width - host.x - host.width)) });
     });
   });
+  // 図の縮み具合 (表示の幅 / 描いた幅)。縮みすぎると文字が読めない大きさになる
+  var scales = [];
+  document.querySelectorAll('svg').forEach(function (svg, i) {
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    if (vb && vb.width && !svg.closest('.badge')) scales.push({ fig: i + 1, scale: Math.round(svg.getBoundingClientRect().width / vb.width * 100) / 100, width: Math.round(vb.width) });
+  });
   var over = document.scrollingElement.scrollWidth - innerWidth;
   // 冒頭の図の下端。最初の画面 (innerHeight) に収まらないと、開いた人は図の結論を見ずにスクロールする
-  var first = document.querySelector('main > svg, main .figure, main .sequence-figure');
+  var first = document.querySelector('main .lead, main .figure, main .sequence-figure');
   var bottom = first ? Math.round(first.getBoundingClientRect().bottom + scrollY) : 0;
   var pre = document.createElement('pre');
   pre.id = 'render-check';
-  pre.textContent = JSON.stringify({ width: innerWidth, height: innerHeight, boxes: boxes, pageOverflow: over > 1 ? over : 0, firstFigureBottom: bottom });
+  pre.textContent = JSON.stringify({ width: innerWidth, height: innerHeight, boxes: boxes, scales: scales, pageOverflow: over > 1 ? over : 0, firstFigureBottom: bottom });
   document.body.appendChild(pre);
 });
 </script>

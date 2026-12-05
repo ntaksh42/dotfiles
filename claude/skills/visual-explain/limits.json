@@ -23,9 +23,11 @@
     "cell": 40
   },
   "figure": {
-    "_comment": "1 枚の図の上限 (scripts/figures.py)。grid・bars・sequence の箱は数えない",
+    "_comment": "1 枚の図の上限 (scripts/figures.py)。grid・bars・sequence の箱は数えない。width は図を描く幅の上限、min_scale は表示で縮めてよい下限 (これより狭い枠では図を横にスクロールさせる。render-check.py も同じ値で縮みすぎを知らせる)",
     "boxes": 7,
-    "red": 2
+    "red": 2,
+    "width": 640,
+    "min_scale": 0.8
   },
   "comparison": {
     "_comment": "比較シートの検査 (assets/check-sheet.py)",

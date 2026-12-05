@@ -25,6 +25,33 @@ class FiguresTest(unittest.TestCase):
         chain = fig.graph('a -> b -> c')
         self.assertEqual(len(set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', chain))), 1)
 
+    def test_figures_fit_width(self):
+        # 狭い枠で縮んでも文字が読めるよう、どの図も FIG_W 以内で描く
+        samples = {
+            'flow': 'a -> b -> c -> d -> e -> !f',
+            'graph': 'a -> b\nb -> c\nb -> d\nb -> e\nb -> f',
+            'bars': 'とても長い名前の項目 | 10 回\n短い | 3 回',
+            'sequence': 'a | b | c | d\na -> b | x\nc -> d | y',
+        }
+        for kind, code in samples.items():
+            width = float(re.search(r'viewBox="0 0 ([\d.]+)', fig.RENDER[kind](code)).group(1))
+            self.assertLessEqual(width, fig.FIG_W, kind)
+        self.assertIn(f'min-width:{fig.FIG_W * fig.MIN_SCALE:.0f}px', fig.compare('a | x -> y'))
+
+    def test_long_flow_folds(self):
+        rows = set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', fig.flow('a -> b -> c -> d -> e')))
+        self.assertEqual(len(rows), 2)
+
+    def test_labeled_long_chain_folds(self):
+        chain = fig.graph('a -> b | x\nb -> c | y\nc -> d | z')
+        self.assertEqual(len(set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', chain))), 2)
+        self.assertIn('>y</text>', chain)   # 段をまたぐ矢印の言葉も残す
+
+    def test_nest_leaves_share_a_row(self):
+        nest = fig.nest('root\n  sub\n    a\n  b\n  c')
+        widths = [float(w) for w in re.findall(r'<rect x="[^"]+" y="[^"]+" width="([^"]+)"', nest)]
+        self.assertLess(widths[-1], widths[0] / 2)
+
     def test_grid_marks_state(self):
         grid = fig.grid('a | 済\nb | 未実施\nc | 失敗')
         for part in ('cell-done', '✓ 済', 'cell-todo', '○ 未実施', 'cell-fail'):
