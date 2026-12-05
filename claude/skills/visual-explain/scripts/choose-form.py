@@ -17,14 +17,17 @@
 終了コードは会話なら 0、それ以外は 10 (シェルで分岐したいとき用)。標準ライブラリのみ。
 """
 import argparse
+import json
 import re
 import sys
+from pathlib import Path
 
-# hook (reply-check.mjs) の上限は 7 行・400 字・5 項目。見積もりの誤差で差し戻されないよう、会話はこれより狭く取る
-CHAT_LINES = 3
-CHAT_CHARS = 200
-CHAT_ITEMS = 3
-CHAT_DECISIONS = 1
+# 会話の目安は limits.json の chat (reply-check hook と共有)。hook の上限より狭く取ってある
+_CHAT = json.loads((Path(__file__).resolve().parent.parent / 'limits.json').read_text(encoding='utf-8'))['chat']
+CHAT_LINES = _CHAT['lines']
+CHAT_CHARS = _CHAT['chars']
+CHAT_ITEMS = _CHAT['items']
+CHAT_DECISIONS = _CHAT['decisions']
 
 SHEET_KINDS = {'list', 'compare', 'steps', 'commands'}
 REPORT_WORDS = r'HTML\s*(レポート|に(まとめ|して))|レポート(を|に)?(保存|残し|まとめ)|html\s*report'

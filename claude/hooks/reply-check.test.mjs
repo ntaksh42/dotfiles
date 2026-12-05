@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { calledSkillThisTurn, decide, isWrapUp, measure, remind, remindAtWrapUp } from './reply-check.mjs'
+import { fileURLToPath } from 'node:url'
+import { calledSkillThisTurn, decide, isWrapUp, loadLimits, measure, remind, remindAtWrapUp } from './reply-check.mjs'
 
 const user = text => JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })
 const skillCall = name => JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Skill', input: { skill: name } }] } })
@@ -101,21 +102,16 @@ test('差し込み文は文の数で目安を伝え、hook を通る実例を添
   assert.ok(measure(example).chars <= 200)
 })
 
-test('会話の目安は choose-form.py と差し込み文で同じ値', () => {
-  const root = new URL('../../', import.meta.url)
-  const form = readFileSync(new URL('claude/skills/visual-explain/scripts/choose-form.py', root), 'utf8')
+test('上限は visual-explain の limits.json から読み、差し込み文に出す', () => {
+  const limits = JSON.parse(readFileSync(new URL('../skills/visual-explain/limits.json', import.meta.url), 'utf8'))
+  assert.deepEqual(loadLimits(), limits)
   const ctx = remind({ hook_event_name: 'UserPromptSubmit' }).hookSpecificOutput.additionalContext
-  const [, lines, chars] = ctx.match(/結論 1 文と (\d+) 行・(\d+) 字までを目安/)
-  assert.match(form, new RegExp(`^CHAT_LINES = ${lines}$`, 'm'))
-  assert.match(form, new RegExp(`^CHAT_CHARS = ${chars}$`, 'm'))
+  assert.match(ctx, new RegExp(`結論 1 文と ${limits.chat.lines} 行・${limits.chat.chars} 字までを目安`))
+  assert.match(ctx, new RegExp(`結論 [+] ${limits.hook.lines} 行・${limits.hook.chars} 字、箇条書き ${limits.hook.bullets} 個`))
 })
 
-test('箇条書きの上限は会話 (この hook) とシート (check-sheet.py) で同じ値', () => {
-  const root = new URL('../../', import.meta.url)
-  const hook = readFileSync(new URL('claude/hooks/reply-check.mjs', root), 'utf8')
-  const sheet = readFileSync(new URL('claude/skills/visual-explain/assets/check-sheet.py', root), 'utf8')
-  const [, max] = hook.match(/^const MAX_BULLETS = (\d+)$/m)
-  assert.match(sheet, new RegExp(`^REPORT_BULLET_LIMIT = ${max}\\b`, 'm'))
+test('limits.json が見つからなければ何も読まない', () => {
+  assert.equal(loadLimits(fileURLToPath(new URL('./no-such-dir/', import.meta.url))), undefined)
 })
 
 test('共通ルールには報告の数値を書かない (数値は hook の差し込み文だけに置く)', () => {

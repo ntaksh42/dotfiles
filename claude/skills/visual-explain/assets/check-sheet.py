@@ -21,19 +21,24 @@
 """
 import argparse
 import html as htmllib
+import json
 import re
 import sys
 from pathlib import Path
 
 
-PROSE_LIMIT = 600
-CONCL_LIMIT = 120
-REPORT_PROSE_LIMIT = 800
-REPORT_CONCL_LIMIT = 40
-REPORT_CELL_LIMIT = 40
-REPORT_BULLET_LIMIT = 5      # reply-check.mjs の MAX_BULLETS と同じ値
-REPORT_PARA_LIMIT = 80       # 段落・箇条書き 1 つの上限
-REPORT_PER_FIGURE = 400      # 本文の文章はこの字数ごとに図が 1 枚要る
+# 上限はスキル直下の limits.json にまとめてある (reply-check hook と共有)
+LIMITS = json.loads((Path(__file__).resolve().parent.parent / 'limits.json').read_text(encoding='utf-8'))
+PROSE_LIMIT = LIMITS['comparison']['prose']
+CONCL_LIMIT = LIMITS['comparison']['title']
+REPORT_PROSE_LIMIT = LIMITS['sheet']['prose']
+REPORT_CONCL_LIMIT = LIMITS['sheet']['title']
+REPORT_CELL_LIMIT = LIMITS['sheet']['cell']
+REPORT_BULLET_LIMIT = LIMITS['hook']['bullets']      # 会話の箇条書きの上限と同じ
+REPORT_PARA_LIMIT = LIMITS['sheet']['paragraph']     # 段落・箇条書き 1 つの上限
+REPORT_PER_FIGURE = LIMITS['sheet']['per_figure']    # 本文の文章はこの字数ごとに図が 1 枚要る
+# 図の見出しが題名で終わっている (結論の文になっていない) ときの語尾
+TOPIC_CAPTION = r'(もの|一覧|構成|内容|概要|まとめ|について|状況|結果|比較|変更|違い|流れ|仕組み|関係|全体像|範囲|手順|一覧表)$'
 STATE_WORDS = r'対応不要|要判断\s*\d+\s*件|要対応|未完了'
 FILLER = r'(特に)?(なし|無し|不要|対応不要|なし。|-|—|ー|－)|(引き続き|今後も)?(注視|様子見|監視|経過観察)(する)?|念のため(確認|見直し)(する)?|現状維持|そのまま'
 
@@ -140,6 +145,14 @@ def check_sheet(html: str):
             errors.append('図が無い — 結論を flow / sequence / bars / svg の図で描き、文はそのラベルに移す')
         elif not re.search(r'class=["\'][^"\']*\b(key|changed|cell-done|cell-fail)\b', live):
             warns.append('要点の印 (class="key") が無い — 図の中で要点の要素だけを赤くする')
+        for fig in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
+            # compare で変わる行が 2 つ以上あり焦点が無いと、どの行も同じ強さになり、どこを見るか分からない
+            if 'class="after"' in fig and 'class="changed"' not in fig:
+                warns.append('compare の図に焦点が無い — いちばん見てほしい行の「後」に ! を付ける (緑になる)')
+            cap = re.search(r'<text\b[^>]*class="cap"[^>]*>(.*?)</text>', fig, flags=re.DOTALL)
+            cap_text = htmllib.unescape(re.sub(r'<[^>]+>', '', cap.group(1))).strip() if cap else ''
+            if cap_text and re.search(TOPIC_CAPTION, cap_text):
+                warns.append(f'図の見出し「{cap_text[:30]}」が題名止め — 図から分かる結論を文で書く (例: 「5 つ入れ、読む量が 3 割減る」)')
         shown = re.sub(r'<(svg|details|style)\b.*?</\1>', '', live, flags=re.DOTALL)
         long_paras = [n for n in (visible_len(b) for _, b in re.findall(r'<(p|li)\b[^>]*>(.*?)</\1>', shown, flags=re.DOTALL))
                       if n > REPORT_PARA_LIMIT]

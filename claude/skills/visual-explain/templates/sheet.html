@@ -46,11 +46,17 @@ svg .sub{fill:var(--ag-muted);font-size:12px}
 svg polyline{stroke:var(--ag-muted);fill:none;stroke-width:1.5}
 svg .key polyline{stroke:var(--ag-red);stroke-width:3}
 svg .edge-label{font-size:12.5px;paint-order:stroke;stroke:var(--ag-paper);stroke-width:5px;stroke-linejoin:round}
-/* 前後の比較: 前は薄く取り消し線、変わった後は緑。大きな数字のタイル */
+/* compare: 前は点線の枠と薄い文字 (取り消し線は読めなくなるので引かない)。後は普通の文字で、焦点 (!) の 1 行だけ緑 */
 svg .old rect{stroke-dasharray:5 4}
-svg .old text{fill:var(--ag-muted);text-decoration:line-through}
+svg .old text{fill:var(--ag-muted)}
+svg .after rect{stroke:var(--ag-muted)}
 svg .changed rect{stroke:var(--ag-green);stroke-width:3;fill:var(--ag-green-bg)}
 svg .changed text{fill:var(--ag-green);font-weight:700}
+/* 数字は太く大きく。要点の箱には色以外の印 (! と ✓) も付ける */
+svg .num{font-weight:800;font-size:16px}
+svg g.badge circle{fill:var(--ag-red);stroke:none}
+svg .changed g.badge circle{fill:var(--ag-green)}
+svg g.badge text{fill:var(--ag-paper);font-size:12px;font-weight:800}
 svg .same rect{stroke:var(--ag-line)}
 svg .same text,svg .head{fill:var(--ag-muted)}
 svg .head{font-size:12px;font-weight:700;letter-spacing:.1em}
@@ -230,4 +236,32 @@ table.index td:first-child{white-space:nowrap;font-family:'IBM Plex Mono',Consol
 {{BODY}}
 </main>
 {{SCRIPTS}}
+<script>
+/* scripts/render-check.py がヘッドレスのブラウザで開くときだけ (#render-check) 動く。
+   図の文字が、それを囲む最小の箱からはみ出していないか、ページが横にはみ出していないかを測り、id が render-check の pre に JSON で書く */
+if (location.hash === '#render-check') addEventListener('load', function () {
+  var boxes = [];
+  document.querySelectorAll('svg').forEach(function (svg, i) {
+    var rects = Array.prototype.map.call(svg.querySelectorAll('rect'), function (r) { return r.getBBox(); });
+    svg.querySelectorAll('text').forEach(function (t) {
+      if (t.closest('.badge')) return;
+      var b = t.getBBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2, host = null;
+      if (!b.width) return;
+      rects.forEach(function (r) {
+        if (cx >= r.x && cx <= r.x + r.width && cy >= r.y && cy <= r.y + r.height && (!host || r.width * r.height < host.width * host.height)) host = r;
+      });
+      if (host && (b.x < host.x - 1 || b.x + b.width > host.x + host.width + 1))
+        boxes.push({ fig: i + 1, text: t.textContent.trim().slice(0, 30), over: Math.round(Math.max(host.x - b.x, b.x + b.width - host.x - host.width)) });
+    });
+  });
+  var over = document.scrollingElement.scrollWidth - innerWidth;
+  // 冒頭の図の下端。最初の画面 (innerHeight) に収まらないと、開いた人は図の結論を見ずにスクロールする
+  var first = document.querySelector('main > svg, main .figure, main .sequence-figure');
+  var bottom = first ? Math.round(first.getBoundingClientRect().bottom + scrollY) : 0;
+  var pre = document.createElement('pre');
+  pre.id = 'render-check';
+  pre.textContent = JSON.stringify({ width: innerWidth, height: innerHeight, boxes: boxes, pageOverflow: over > 1 ? over : 0, firstFigureBottom: bottom });
+  document.body.appendChild(pre);
+});
+</script>
 </body></html>

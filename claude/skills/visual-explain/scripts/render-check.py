@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""visual-explain — 報告シートをヘッドレスのブラウザで描画し、見た目の崩れを捕まえる。
+
+  python render-check.py <sheet.html>
+
+new-sheet.py が生成のたびに呼ぶ (--no-render か環境変数 VISUAL_EXPLAIN_RENDER=off で省く)。単体でも動く。
+  - 図の文字が箱からはみ出していないか (狭い幅で描画し、SVG の text と、それを囲む最小の rect を比べる)
+  - 狭い幅 (500px) でページが横にはみ出していないか
+  - 冒頭の図が PC 幅 (1280x900) の最初の画面に収まるか
+  - 最初の画面のスクリーンショットを PC 幅と狭い幅で撮る (はみ出しが出たときに Read で見る)
+測るのは雛形 (templates/sheet.html) の中のスクリプトで、URL に #render-check が付いたときだけ動く。
+ブラウザは環境変数 VISUAL_EXPLAIN_BROWSER、PATH の msedge / chrome / chromium、既定のインストール先の順に探す。
+見つからなければ何もせず、検査を省いたことだけを返す。標準ライブラリのみ。
+"""
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PHONE = (500, 900)   # ヘッドレスの Edge / Chrome は窓幅を 500px 未満にできない (それより狭いと撮った画面と配置の幅がずれる)
+DESKTOP = (1280, 900)
+TIMEOUT = 30
+CANDIDATES = [
+    r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+    r'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
+    r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+]
+
+
+def find_browser():
+    env = os.environ.get('VISUAL_EXPLAIN_BROWSER')
+    if env:
+        return env if Path(env).exists() else None
+    for name in ('msedge', 'microsoft-edge', 'google-chrome', 'chrome', 'chromium', 'chromium-browser'):
+        found = shutil.which(name)
+        if found:
+            return found
+    return next((p for p in CANDIDATES if Path(p).exists()), None)
+
+
+def shot_dir() -> Path:
+    d = Path(tempfile.gettempdir()) / 'report-sheets' / 'shots'
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def launch(browser, size, extra, url, profile):
+    args = [browser, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+            '--hide-scrollbars', f'--user-data-dir={profile}', f'--window-size={size[0]},{size[1]}',
+            *extra, url]
+    return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+
+def measured(out: bytes):
+    m = re.search(r'<pre id="render-check">(.*?)</pre>', out.decode('utf-8', 'replace'), flags=re.S)
+    try:
+        return json.loads(html.unescape(m.group(1)))
+    except (AttributeError, ValueError):
+        return None
+
+
+def check(path):
+    """(警告の一覧, スクリーンショットの一覧, 省いた理由) を返す。省いたときは理由だけが入る。"""
+    if os.environ.get('VISUAL_EXPLAIN_RENDER') == 'off':
+        return [], [], 'VISUAL_EXPLAIN_RENDER=off'
+    browser = find_browser()
+    if not browser:
+        return [], [], 'Edge / Chrome が見つからない'
+    path = Path(path).resolve()
+    url = path.as_uri()
+    shots = [shot_dir() / f'{path.stem}.{name}.png' for name in ('desktop', 'phone')]
+    for s in shots:
+        s.unlink(missing_ok=True)   # 前回の写真を今回のものと取り違えない
+    with tempfile.TemporaryDirectory(prefix='ve-render-') as tmp:
+        # 4 回の起動は並べて走らせる (別々のプロファイルが要る)。dump-dom は読み込み後のスクリプトを待たせる
+        procs = [
+            launch(browser, PHONE, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/a'),
+            launch(browser, DESKTOP, [f'--screenshot={shots[0]}'], url, f'{tmp}/b'),
+            launch(browser, PHONE, [f'--screenshot={shots[1]}'], url, f'{tmp}/c'),
+            launch(browser, DESKTOP, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/e'),
+        ]
+        outs = []
+        for p in procs:
+            try:
+                outs.append(p.communicate(timeout=TIMEOUT)[0])
+            except subprocess.TimeoutExpired:
+                p.kill()
+                outs.append(b'')
+        data = measured(outs[0])
+        if data is None:
+            # 初回の起動が遅いと、測る前に DOM が書き出されることがある。1 回だけ測り直す
+            p = launch(browser, PHONE, ['--virtual-time-budget=6000', '--dump-dom'], url + '#render-check', f'{tmp}/d')
+            try:
+                data = measured(p.communicate(timeout=TIMEOUT)[0])
+            except subprocess.TimeoutExpired:
+                p.kill()
+        wide = measured(outs[3])
+    if data is None:
+        return [], [], 'ブラウザから測定結果を受け取れなかった (雛形が古いシートか、描画の時間切れ)'
+    warns = [f'描画: 図 {b["fig"]} の「{b["text"]}」が箱から {b["over"]}px はみ出す — 箱の言葉を短くする'
+             for b in data.get('boxes', [])]
+    if data.get('pageOverflow'):
+        warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px でページが横に {data["pageOverflow"]}px はみ出す — 長いコードや表を確かめる')
+    if wide and wide.get('firstFigureBottom', 0) > wide.get('height', DESKTOP[1]):
+        warns.append(f'描画: 冒頭の図の下端が {wide["firstFigureBottom"]}px で、最初の画面 ({wide["height"]}px) に収まらない'
+                     ' — 図の行を減らすか、図を分けて残りを自由な節へ移す')
+    return warns, [s for s in shots if s.exists()], None
+
+
+def main():
+    if len(sys.argv) != 2:
+        print(__doc__)
+        sys.exit(2)
+    warns, shots, skipped = check(sys.argv[1])
+    lines = [f'描画検査を省いた: {skipped}'] if skipped else []
+    lines += [f'??  {w}' for w in warns] + [f'画面 {s}' for s in shots]
+    if not skipped and not warns:
+        lines.append('OK  描画の崩れなし')
+    msg = '\n'.join(lines)
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        sys.stdout.buffer.write(msg.encode('utf-8', 'replace') + b'\n')
+    sys.exit(1 if warns else 0)
+
+
+if __name__ == '__main__':
+    main()

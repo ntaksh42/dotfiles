@@ -19,7 +19,7 @@ Claude Code / Codex共通のスキルです。短い報告は会話で、詳し�
 
 ## 構成と検証
 
-`SKILL.md` が入口、`references/` が用途別の手順です。報告シートは `scripts/new-sheet.py` (Python 3) が `templates/sheet.html` に流し込み、`assets/check-sheet.py` で検査します。本文が長いときの詳細の形も、同じ生成器と雛形で作ります。比較シートは `assets/sheet-template.html` を埋めて `assets/check-sheet.py` で検査します。
+`SKILL.md` が入口、`references/` が用途別の手順です。報告シートは `scripts/new-sheet.py` (Python 3) が `templates/sheet.html` に流し込み、`assets/check-sheet.py` で検査します。本文が長いときの詳細の形も、同じ生成器と雛形で作ります。比較シートは `assets/sheet-template.html` を埋めて `assets/check-sheet.py` で検査します。生成後は `scripts/render-check.py` が Edge / Chrome のヘッドレスで描画し、図の文字のはみ出しと狭い幅での横はみ出しを確かめます (ブラウザが無ければ省きます)。上限の数値は `limits.json` にまとめてあり、reply-check hook と共有します。
 
 ```powershell
 python -m unittest discover -s tests -p 'test_*.py'

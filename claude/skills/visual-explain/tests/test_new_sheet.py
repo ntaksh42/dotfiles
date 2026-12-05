@@ -328,7 +328,7 @@ class NewSheetTest(unittest.TestCase):
         self.assertEqual(len(widths), 2)
         self.assertAlmostEqual(widths[1] / widths[0], 0.5, delta=0.02)
         self.assertIn('<g class="key"><text', page)
-        self.assertIn('>79 回<', page)
+        self.assertIn('>79</tspan> 回<', page)  # 数字は .num で大きく描く
 
     def test_bad_figure_fence_is_input_error(self):
         for src in ('```flow\n\n```', '```bars\n値が無い\n```', '```bars\nラベル | なし\n```'):
@@ -519,7 +519,7 @@ class NewSheetTest(unittest.TestCase):
         src = "# 対応不要 | `<input type='radio'>` と <!-- <script> と " + '<li>' + '\n```flow\n!a -> b\n```\n'
         page = ns.build(src, 'R')
         self.assertNotIn('<input', ns.DATA_RE.search(page).group(1))
-        self.assertEqual(page.count('</script>'), 2)  # report-data と SHEET_JS だけ
+        self.assertEqual(page.count('</script>'), 3)  # report-data と SHEET_JS と描画検査 (#render-check のときだけ動く) だけ
         errors, _, _, _ = checker.check_sheet(page)
         self.assertEqual(errors, [])
         self.assertIn('"concl": "`\\u003cinput', page)
