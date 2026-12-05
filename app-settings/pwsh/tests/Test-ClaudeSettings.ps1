@@ -13,7 +13,7 @@ try {
 {
   "outputStyle": "Explanatory",
   "skillListingBudgetFraction": 0.01,
-  "skillOverrides": {"crit": "name-only", "custom": "full"},
+  "skillOverrides": {"harness": "on", "custom": "full"},
   "autoMode": {"environment": ["existing permission", "$defaults"], "other": true},
   "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "node \"C:/tmp/hook.mjs\""}]}]},
   "env": {"EXAMPLE": "untouched"}
@@ -47,7 +47,7 @@ try {
 
         $firstCheck.Count -gt 0 -and $checkUnchanged -and
         $settings.outputStyle -ceq 'Concise' -and $settings.skillListingBudgetFraction -eq 0.03 -and
-        $settings.skillOverrides.crit -ceq 'user-invocable-only' -and $settings.autoMode.environment.Count -eq 3 -and
+        $settings.skillOverrides.harness -ceq 'name-only' -and $settings.autoMode.environment.Count -eq 3 -and
         $settings.autoMode.environment[2] -clike '**Source control**:*' -and $kept -and
         $text -notmatch '(?<!\r)\n' -and $text.EndsWith("`r`n") -and [IO.File]::ReadAllBytes($path)[0] -eq 239 -and
         $unchanged -and $finalCheck.Count -eq 0 -and $backups.Count -eq 1 -and
