@@ -3,7 +3,7 @@
 // 対象は japanese の description と同じ範囲に絞る:
 //   - Write / Edit / MultiEdit で、文書の拡張子（.md など）のファイルに仮名を含む文章を書く
 //   - Bash / PowerShell で、仮名を含む PR・Issue・Work Item の本文や、複数行のコミットメッセージを書く
-// コードのファイル（コメント）、1 行のコミットメッセージ、HTML（report-to-user のシート）は対象にしない。
+// コードのファイル（コメント）、1 行のコミットメッセージ、HTML（visual-explain のシート）は対象にしない。
 // 一度読み込めばセッションの終わりまで通す。サブエージェントの呼び出しは止めない。
 // 環境変数 JAPANESE_CHECK=off で無効にできる。失敗したときは何もしない（hook で作業を止めない）。
 import { readFileSync } from 'node:fs'

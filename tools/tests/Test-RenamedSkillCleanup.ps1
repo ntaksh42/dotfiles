@@ -11,8 +11,8 @@ try {
     $skillsDir = Join-Path $scratch 'skills'
     $claudeDir = Join-Path $scratch 'claude'
 
-    Test-Case 'Skill install removes legacy jp-deslop and request-user-check and keeps unrelated skills' {
-        foreach ($name in @('jp-deslop', 'request-user-check', 'my-own-skill')) {
+    Test-Case 'Skill install removes legacy jp-deslop, report-to-user and request-user-check and keeps unrelated skills' {
+        foreach ($name in @('jp-deslop', 'report-to-user', 'request-user-check', 'my-own-skill')) {
             New-Item -ItemType Directory -Path (Join-Path $skillsDir $name) -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $skillsDir "$name\SKILL.md") -Value "name: $name"
         }
@@ -21,7 +21,8 @@ try {
         -not (Test-Path -LiteralPath (Join-Path $skillsDir 'request-user-check')) -and
         (Test-Path -LiteralPath (Join-Path $skillsDir 'my-own-skill\SKILL.md')) -and
         (Test-Path -LiteralPath (Join-Path $skillsDir 'japanese\SKILL.md')) -and
-        (Test-Path -LiteralPath (Join-Path $skillsDir 'report-to-user\SKILL.md'))
+        -not (Test-Path -LiteralPath (Join-Path $skillsDir 'report-to-user')) -and
+        (Test-Path -LiteralPath (Join-Path $skillsDir 'visual-explain\SKILL.md'))
     }
 
     Test-Case 'Japanese hook install replaces the legacy jp-deslop hook and keeps other hooks' {

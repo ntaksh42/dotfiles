@@ -39,15 +39,15 @@ try {
     }
 
     New-Item -ItemType Directory -Path $SkillsDir -Force | Out-Null
-    # 改名したスキルの旧名が重複して残らないようにする（新名 = 旧名）。新名が配布元にあるときだけ旧名を消す。
+    # 改名したスキルの旧名が重複して残らないようにする（新名 = 旧名の列）。新名が配布元にあるときだけ旧名を消す。
     $renamedSkills = [ordered]@{
-        'report-to-user' = 'request-user-check'
-        'japanese'       = 'jp-deslop'
+        'visual-explain' = @('report-to-user', 'request-user-check')
+        'japanese'       = @('jp-deslop')
     }
     $skillsRoot = (Resolve-Path -LiteralPath $SkillsDir).Path
-    foreach ($newName in $renamedSkills.Keys) {
+    foreach ($newName in $renamedSkills.Keys) { foreach ($oldName in $renamedSkills[$newName]) {
         if (-not (Test-Path -LiteralPath (Join-Path $source $newName) -PathType Container)) { continue }
-        $legacySkill = [System.IO.Path]::GetFullPath((Join-Path $skillsRoot $renamedSkills[$newName]))
+        $legacySkill = [System.IO.Path]::GetFullPath((Join-Path $skillsRoot $oldName))
         if ([System.IO.Path]::GetDirectoryName($legacySkill) -ne $skillsRoot) {
             throw "旧スキルの削除先が skills 直下ではありません: $legacySkill"
         }
@@ -60,7 +60,7 @@ try {
             }
             Write-Host "旧名を削除: $legacySkill"
         }
-    }
+    } }
     foreach ($skill in Get-ChildItem -LiteralPath $source -Directory) {
         if (-not (Test-Path -LiteralPath (Join-Path $skill.FullName 'SKILL.md') -PathType Leaf)) { continue }
         $dest = Join-Path $SkillsDir $skill.Name
