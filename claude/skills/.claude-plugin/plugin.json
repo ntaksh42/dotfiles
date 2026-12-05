@@ -7,7 +7,7 @@
     "./japanese",
     "./plan-and-delegate",
     "./prevent-repeat-mistakes",
-    "./report-to-user",
+    "./visual-explain",
     "./root-cause-debug",
     "./verify-before-done"
   ]

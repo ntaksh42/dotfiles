@@ -20,7 +20,7 @@ test('Skill で読み込んだ後と /japanese の後は通す', () => {
 })
 
 test('別のスキルを読んでいても止める', () => {
-  assert.ok(decide(writeMd, skillCall('report-to-user')))
+  assert.ok(decide(writeMd, skillCall('visual-explain')))
   assert.equal(loadedSkill([user('japanese を使って')]), false)
 })
 

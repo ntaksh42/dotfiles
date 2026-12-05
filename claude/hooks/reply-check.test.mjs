@@ -52,7 +52,7 @@ test('シートを出した返信 (::orca-visual) は通す', () => {
 })
 
 test('このターンで skill を呼んでいれば通す', () => {
-  const transcript = [user('調べて'), skillCall('report-to-user'), meta('Base directory for this skill'), toolResult()].join('\n')
+  const transcript = [user('調べて'), skillCall('visual-explain'), meta('Base directory for this skill'), toolResult()].join('\n')
   assert.equal(calledSkillThisTurn(transcript.split('\n')), true)
   assert.equal(decide({ last_assistant_message: long }, transcript), undefined)
 })
@@ -70,7 +70,7 @@ test('生成器 (new-sheet.py) でシートを作ったターンは通す', () =
 })
 
 test('前のターンで呼んだだけなら止める', () => {
-  const transcript = [user('前の依頼'), skillCall('report-to-user'), user('次の依頼')].join('\n')
+  const transcript = [user('前の依頼'), skillCall('visual-explain'), user('次の依頼')].join('\n')
   assert.equal(calledSkillThisTurn(transcript.split('\n')), false)
   assert.equal(decide({ last_assistant_message: long }, transcript).decision, 'block')
 })
@@ -89,7 +89,7 @@ test('UserPromptSubmit では基準を差し込む', () => {
   assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit')
   assert.match(out.hookSpecificOutput.additionalContext, /3 行・200 字までを目安/)
   assert.match(out.hookSpecificOutput.additionalContext, /400 字/)
-  assert.match(out.hookSpecificOutput.additionalContext, /report-to-user/)
+  assert.match(out.hookSpecificOutput.additionalContext, /visual-explain/)
 })
 
 test('差し込み文は文の数で目安を伝え、hook を通る実例を添える', () => {
@@ -103,17 +103,25 @@ test('差し込み文は文の数で目安を伝え、hook を通る実例を添
 
 test('会話の目安は choose-form.py と差し込み文で同じ値', () => {
   const root = new URL('../../', import.meta.url)
-  const form = readFileSync(new URL('claude/skills/report-to-user/scripts/choose-form.py', root), 'utf8')
+  const form = readFileSync(new URL('claude/skills/visual-explain/scripts/choose-form.py', root), 'utf8')
   const ctx = remind({ hook_event_name: 'UserPromptSubmit' }).hookSpecificOutput.additionalContext
   const [, lines, chars] = ctx.match(/結論 1 文と (\d+) 行・(\d+) 字までを目安/)
   assert.match(form, new RegExp(`^CHAT_LINES = ${lines}$`, 'm'))
   assert.match(form, new RegExp(`^CHAT_CHARS = ${chars}$`, 'm'))
 })
 
+test('箇条書きの上限は会話 (この hook) とシート (check-sheet.py) で同じ値', () => {
+  const root = new URL('../../', import.meta.url)
+  const hook = readFileSync(new URL('claude/hooks/reply-check.mjs', root), 'utf8')
+  const sheet = readFileSync(new URL('claude/skills/visual-explain/assets/check-sheet.py', root), 'utf8')
+  const [, max] = hook.match(/^const MAX_BULLETS = (\d+)$/m)
+  assert.match(sheet, new RegExp(`^REPORT_BULLET_LIMIT = ${max}\\b`, 'm'))
+})
+
 test('共通ルールには報告の数値を書かない (数値は hook の差し込み文だけに置く)', () => {
   const rules = readFileSync(new URL('../CLAUDE.global.md', import.meta.url), 'utf8')
   const report = rules.slice(rules.indexOf('# 報告'), rules.indexOf('\n# ', rules.indexOf('# 報告')))
-  assert.match(report, /report-to-user/)
+  assert.match(report, /visual-explain/)
   assert.doesNotMatch(report, /\d+\s*(行|字|件|個)/)
 })
 

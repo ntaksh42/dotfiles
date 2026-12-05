@@ -1,4 +1,4 @@
-// Stop hook: 長い・構造のある返信を会話にそのまま出したら止めて、report-to-user のシートにまとめ直させる。
+// Stop hook: 長い・構造のある返信を会話にそのまま出したら止めて、visual-explain のシートにまとめ直させる。
 // plugin や mod に依存しない単体スクリプト。~/.claude/settings.json の Stop に登録して使う（tools/Install-ReplyCheckHook.ps1）。
 // 判定は機械的な数え上げだけ: 空行を除いた行数から結論の 1 行目を除いて > 7、空白を除いた字数 > 400、Markdown の表、箇条書き 6 つ以上のどれか。
 // 行数だけだと、1 行に詰め込んだ長い箇条書きをすり抜けるので字数も見る。
@@ -16,14 +16,14 @@ import { toolUsesThisTurn } from './transcript.mjs'
 const MAX_LINES = 7
 const MAX_BULLETS = 5
 const MAX_CHARS = 400
-// 会話の目安。上の上限より狭く取る (見積もりの誤差で止められないように)。report-to-user の choose-form.py の
+// 会話の目安。上の上限より狭く取る (見積もりの誤差で止められないように)。visual-explain の choose-form.py の
 // CHAT_LINES / CHAT_CHARS も同じ値にする。数値はこの hook と choose-form.py だけに置き、共通ルール (claude/CLAUDE.global.md) には書かない
 const TARGET_LINES = 3
 const TARGET_CHARS = 200
 // モデルは書きながら字数を数えられないので、目安は文の数で伝え、合格する返信の実例を添える
 const TARGET_SENTENCES = 2
 const EXAMPLE = '原因は、候補を検索順に並べて 8 件で切っていることです。メンション履歴を上位に混ぜれば直ります。実装しますか？'
-const SKILL_NAME = 'report-to-user'
+const SKILL_NAME = 'visual-explain'
 // 作業の区切り (この後に報告を書くことが多い) とみなすコマンド
 const WRAP_UP_COMMAND = /\bgit\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*(?:commit|push)\b|\bgh\s+pr\s+(?:create|edit)\b/
 const GUIDE =
@@ -61,7 +61,7 @@ export function violations(message) {
   return out
 }
 
-// このターン (最後の本物のユーザー入力より後) に report-to-user を使っていたか
+// このターン (最後の本物のユーザー入力より後) に visual-explain を使っていたか
 export function calledSkillThisTurn(transcriptLines) {
   // skill を呼んだか、HTML のシートを書いた (skill は一度読み込めば呼び直さない) ターンなら使ったとみなす
   const usedSkill = b => b?.name === 'Skill' && String(b.input?.skill ?? '').includes(SKILL_NAME)
@@ -113,7 +113,7 @@ export function decide(input, transcriptText) {
   return {
     decision: 'block',
     reason:
-      `返信が会話に書く基準を超えています (${found.join('、')})。report-to-user を呼び、今の返信の中身を scripts/new-sheet.py で報告シートにして見せてください。` +
+      `返信が会話に書く基準を超えています (${found.join('、')})。visual-explain を呼び、今の返信の中身を scripts/new-sheet.py で報告シートにして見せてください。` +
       '会話には結論 1 文とシートの場所だけを書きます。[判断]・注意点・一覧はシートに入れます。次からは、長くなると分かった時点で返信を書く前にシートを作ります。',
   }
 }

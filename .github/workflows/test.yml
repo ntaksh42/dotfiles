@@ -51,8 +51,8 @@ jobs:
           pip install pytest
           python -m pytest -q claude/skills/japanese/tests
 
-      - name: report-to-user tests
-        run: python -m pytest -q claude/skills/report-to-user/tests
+      - name: visual-explain tests
+        run: python -m pytest -q claude/skills/visual-explain/tests
 
       - uses: actions/setup-node@v4
         with:

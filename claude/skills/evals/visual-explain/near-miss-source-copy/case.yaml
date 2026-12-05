@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: visual-explain-near-miss-source-copy
+tags: [visual-explain, near-miss]
+execution:
+  prompt: >-
+    利用者向けの README に載せる「はじめに」の原稿を書いてください。このツールはローカルのフォルダーを検索してファイルを開くためのものです。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-not-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?visual-explain"'
+    min: 0
+    max: 0
