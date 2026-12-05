@@ -22,13 +22,14 @@ import json
 import re
 from pathlib import Path
 
-W = 960
 PAD = 16
 CHAR_W = {True: 8.5, False: 15}   # ASCII かどうかで 1 字の幅を見積もる (font-size 14px)
 LINE_H = 20
 _LIMITS = json.loads((Path(__file__).resolve().parent.parent / 'limits.json').read_text(encoding='utf-8'))['figure']
 MAX_BOXES = _LIMITS['boxes']  # 1 枚の図の箱の上限 (状態の升目・量・やり取りは除く)
 MAX_RED = _LIMITS['red']      # 1 枚の図で赤くする要素の上限
+FIG_W = _LIMITS['width']      # 図を描く幅の上限。広く描くと狭い枠で縮み、文字が読めなくなる
+MIN_SCALE = _LIMITS['min_scale']  # 表示で縮めてよい下限。これより狭い枠では横にスクロールさせる
 
 
 def check_budget(kind: str, boxes: int, red: int):
@@ -147,9 +148,12 @@ def badges(markup: str) -> str:
     return BADGE.sub(add, markup)
 
 
-def svg(height, body, label, width=W, fit=True):
-    # 広い画面では枠いっぱいまで (最大 1.5 倍) 拡大して中央に置き、狭い画面では縮める
-    grow = f' style="width:100%;max-width:{width * 1.5:.0f}px;margin-left:auto;margin-right:auto"' if fit else ''
+def svg(height, body, label, width=None, fit=True):
+    width = width or FIG_W
+    # 広い画面でも描いた寸法より拡大しない (拡大すると箱の少ない図ほど縦に伸びる)。中央に置き、狭い画面では
+    # MIN_SCALE まで縮め、それより狭ければ枠の中で横にスクロールさせる (文字を読めない大きさにしない)
+    grow = (f' style="width:100%;max-width:{width}px;min-width:{width * MIN_SCALE:.0f}px;'
+            'margin-left:auto;margin-right:auto"') if fit else ''
     return (f'<svg viewBox="0 0 {width} {height:.0f}" width="{width}"{grow} role="img" aria-label="{html.escape(label)}">'
             + badges(''.join(body)) + '</svg>')
 
@@ -171,6 +175,9 @@ def key_name(s: str):
     return (True, s[1:].strip()) if s.startswith('!') else (False, s)
 
 
+FOLD = 4   # flow の 1 段に並べる箱の上限。超えたら 2 段に折り返す
+
+
 def flow(code: str) -> str:
     caption, lines = split_caption(code)
     rows = []
@@ -183,12 +190,20 @@ def flow(code: str) -> str:
     if not rows:
         raise ValueError('flow の図に箱が無い — 「段名: 箱 -> 箱 -> !要点の箱」の形で 1 行 1 段に書く')
     check_budget('flow', sum(len(b) for _, b in rows), sum(k for _, b in rows for k, _ in b))
+    # 1 段だけの長い流れは 2 段に折り返す (横に 5 つ以上並べると FIG_W に収まらず、縮むか要点が枠の外に出る)
+    folded = len(rows) == 1 and len(rows[0][1]) > FOLD
+    if folded:
+        label, boxes = rows[0]
+        per = -(-len(boxes) // 2)
+        rows = [(label, boxes[:per]), ('', boxes[per:])]
     n = max(len(b) for _, b in rows)
-    gap = 44 if n > 1 else 0
     label_w = max((text_w(l) for l, _ in rows), default=0)
-    label_w = min(label_w + 20, 180) if label_w else 0
-    width = max(380, n * 165)
-    bw = (width - 2 * PAD - label_w - gap * (n - 1)) / n
+    label_w = min(label_w + 20, 140) if label_w else 0
+    # FIG_W に収まるよう、箱が多いほど矢印の間を詰める。箱の幅は 96 を下限にし、収まらなければ図を広げる
+    gap = (44 if n <= 3 else 32) if n > 1 else 0
+    width = min(FIG_W, max(380, n * 165))
+    bw = max(96, (width - 2 * PAD - label_w - gap * (n - 1)) / n)
+    width = max(width, round(2 * PAD + label_w + n * bw + gap * (n - 1)))
     body, y = [], PAD
     if caption:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
@@ -201,6 +216,11 @@ def flow(code: str) -> str:
         bh = max(46, max(map(len, [row_label, *wrapped])) * LINE_H + 22)
         if prev is not None:
             y += 40
+            if folded:   # 前の段の最後の箱から、この段の最初の箱へ折り返す矢印
+                x_end, x_start, mid = prev[2], PAD + label_w + bw / 2, y - 20
+                body.append(f'<g><polyline points="{x_end:.0f},{prev[1]:.0f} {x_end:.0f},{mid:.0f} '
+                            f'{x_start:.0f},{mid:.0f} {x_start:.0f},{y - 2:.0f}"/>'
+                            + arrow_head(x_start, mid, x_start, y - 2) + '</g>')
         cy = y + bh / 2
         if row_label:
             body.append(text_el(PAD, cy, row_label, anchor='start'))
@@ -213,12 +233,14 @@ def flow(code: str) -> str:
                 x0, x1 = x - gap + 4, x - 6
                 body.append(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
                             f'<path d="M{x1 - 8:.0f} {cy - 6:.0f} L{x1:.0f} {cy:.0f} L{x1 - 8:.0f} {cy + 6:.0f}"/></g>')
-            if prev is not None and i < len(prev[0]) and prev[0][i] and key:
+            if not folded and prev is not None and i < len(prev[0]) and prev[0][i] and key:
                 cx = x + bw / 2
                 body.append(f'<g class="key"><line x1="{cx:.0f}" y1="{prev[1]:.0f}" x2="{cx:.0f}" y2="{y:.0f}" '
                             f'stroke-dasharray="6 5"/></g>')
-        prev = ([k for k, _ in boxes], y + bh)
+        prev = ([k for k, _ in boxes], y + bh, PAD + label_w + (len(boxes) - 1) * (bw + gap) + bw / 2)
         y += bh
+    if folded:
+        rows = [(rows[0][0], rows[0][1] + rows[1][1])]
     description = '。'.join((f'{name}、' if name else '') + ' → '.join(box for _, box in boxes)
                           for name, boxes in rows)
     return svg(y + PAD, body, f'{caption}。{description}' if caption else description, width)
@@ -242,13 +264,14 @@ def bars(code: str) -> str:
     if not rows:
         raise ValueError('bars の図に行が無い — 「ラベル | 値」を 1 行 1 本で書く')
     top = max(v for *_, v in rows) or 1
-    label_w = min(max(text_w(n) for _, n, _, _ in rows) + 24, 380)
+    width = FIG_W
+    label_w = min(max(text_w(n) for _, n, _, _ in rows) + 24, 240)
     value_w = max(text_w(v) for _, _, v, _ in rows) + 16
-    area = W - 2 * PAD - label_w - value_w
+    area = width - 2 * PAD - label_w - value_w
     body, y = [], PAD
     if caption:
-        body.append(text_el(PAD, y + 8, wrap(caption, W - 2 * PAD), anchor='start', cls='cap'))
-        y += 18 + LINE_H * len(wrap(caption, W - 2 * PAD))
+        body.append(text_el(PAD, y + 8, wrap(caption, width - 2 * PAD), anchor='start', cls='cap'))
+        y += 18 + LINE_H * len(wrap(caption, width - 2 * PAD))
     for key, name, value, v in rows:
         lines_ = wrap(name, label_w - 16)
         h = max(36, len(lines_) * LINE_H + 12)
@@ -261,7 +284,7 @@ def bars(code: str) -> str:
         body.append(f'<g class="key">{row}</g>' if key else f'<g>{row}</g>')
         y += h + 8
     label = caption or ' / '.join(f'{n} {v}' for _, n, v, _ in rows)
-    return svg(y - 8 + PAD, body, label)
+    return svg(y - 8 + PAD, body, label, width)
 
 
 def sequence(code: str) -> str:
@@ -273,7 +296,8 @@ def sequence(code: str) -> str:
     if len(actors) < 2 or '' in actors or len(set(actors)) != len(actors) or not lines:
         raise ValueError('sequence は「画面 | サーバー」のように異なる登場主体を並べ、続く行にやり取りを書く')
 
-    width = 360 if len(actors) == 2 else 190 * len(actors)
+    # 4 主体からは FIG_W を等分する。1 列が 100 を切る 7 主体以上だけ横に広げる (枠の中でスクロールする)
+    width = 360 if len(actors) == 2 else 480 if len(actors) == 3 else max(FIG_W, 100 * len(actors))
     lane = width / len(actors)
     positions = {name: (i + 0.5) * lane for i, name in enumerate(actors)}
     heading = wrap(caption, width - 2 * PAD, split_long=True) if caption else []
@@ -402,20 +426,20 @@ def graph(code: str) -> str:
             return sum(found) / len(found) if found else 0
         layers[r].sort(key=center)
 
-    # 枝分かれの無い短い流れは横一列にする
+    # 枝分かれの無い短い流れは横に並べる (FIG_W を超えるなら chain が 2 段に折り返す)
     if len(nodes) <= 4 and len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in edges):
         return chain([layer[0] for layer in layers], nodes, edges, caption)
-    width = max(380, max(map(len, layers)) * 190 + 2 * PAD)
+    width = max(380, max(map(len, layers)) * 150 + 2 * PAD)   # 横に 4 つ並んでも FIG_W に収める
     body, y = [], PAD
     if caption:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
         body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
         y += 18 + LINE_H * len(caption_lines)
-    gap = 68 if any(label for _, label, _ in paths) else 42
+    gap = 52 if any(label for _, label, _ in paths) else 32
     pos, boxes = {}, []   # 名前 -> (中心の x, 上端, 下端)
     for layer in layers:
         slot = (width - 2 * PAD) / len(layer)
-        bw = min(220, slot - 20)
+        bw = min(200, slot - 16)
         wrapped = {n: wrap(n, bw - 16, split_long=True) for n in layer if isinstance(n, str)}
         bh = max(46, max((len(v) for v in wrapped.values()), default=1) * LINE_H + 22)
         for i, n in enumerate(layer):
@@ -444,12 +468,24 @@ def graph(code: str) -> str:
     return svg(y - gap + PAD, body + boxes + labels, f'{caption}。{description}' if caption else description, width)
 
 
+CHAIN_BW = 120
+
+
+def chain_gap(edges):
+    return 96 if any(label for _, _, label, _ in edges) else 36
+
+
+def chain_width(n, edges):
+    return max(380, n * CHAIN_BW + (n - 1) * chain_gap(edges) + 2 * PAD)
+
+
 def chain(order, nodes, edges, caption):
-    """graph のうち一直線のものを横に並べる。矢印の言葉は矢印の上に置く。"""
-    gap = 104 if any(label for _, _, label, _ in edges) else 44
-    bw = 150
-    width = max(520, len(order) * bw + (len(order) - 1) * gap + 2 * PAD)
-    left = (width - len(order) * bw - (len(order) - 1) * gap) / 2
+    """graph のうち一直線のものを横に並べる。矢印の言葉は矢印の上に置く。
+    横一列で FIG_W を超えるなら 2 段に折り返し、段をまたぐ矢印の言葉は折り返しの横線に置く。"""
+    gap, bw = chain_gap(edges), CHAIN_BW
+    per = len(order) if chain_width(len(order), edges) <= FIG_W else -(-len(order) // 2)
+    width = chain_width(per, edges)
+    left = (width - per * bw - (per - 1) * gap) / 2
     body, y = [], PAD
     if caption:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
@@ -457,14 +493,27 @@ def chain(order, nodes, edges, caption):
         y += 18 + LINE_H * len(caption_lines)
     names = [wrap(n, bw - 16, split_long=True) for n in order]
     labels = {(a, b): (wrap(label, gap - 10, split_long=True), key) for a, b, label, key in edges}
-    bh = max(60, max(map(len, names)) * LINE_H + 22,
+    bh = max(46, max(map(len, names)) * LINE_H + 22,
              max(len(lines_) for lines_, _ in labels.values()) * LINE_H * 2 + 12)
-    cy = y + bh / 2
     for i, (n, lines_) in enumerate(zip(order, names)):
-        x = left + i * (bw + gap)
+        col = i % per
+        if i and not col:   # 段を折り返す: 前の段の最後の箱から下りて、この段の最初の箱へ
+            label, key = labels[(order[i - 1], n)]
+            label = wrap(' '.join(label), width - 2 * PAD) if label != [''] else []
+            row_gap = 40 + len(label) * LINE_H
+            x_end, x_start = left + (per - 1) * (bw + gap) + bw / 2, left + bw / 2
+            mid = y + bh + row_gap / 2
+            y += bh + row_gap
+            part = (f'<polyline points="{x_end:.0f},{mid - row_gap / 2 + 2:.0f} {x_end:.0f},{mid:.0f} '
+                    f'{x_start:.0f},{mid:.0f} {x_start:.0f},{y - 6:.0f}"/>' + arrow_head(x_start, mid, x_start, y - 6))
+            if label:
+                part += text_el((x_start + x_end) / 2, mid, label, cls='edge-label')
+            body.append(f'<g class="key">{part}</g>' if key else f'<g>{part}</g>')
+        cy = y + bh / 2
+        x = left + col * (bw + gap)
         box = f'<rect x="{x:.0f}" y="{y:.0f}" width="{bw}" height="{bh:.0f}" rx="8"/>' + text_el(x + bw / 2, cy, lines_)
         body.append(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>')
-        if i:
+        if col:
             label, key = labels[(order[i - 1], n)]
             x0, x1 = x - gap + 4, x - 6
             part = f'<line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>' + arrow_head(x0, cy, x1, cy)
@@ -505,7 +554,7 @@ def nest(code: str) -> str:
             yield from walk(child)
     every = [i for root in roots for i in walk(root)]
     check_budget('nest', len(every), sum(i[0] for i in every))
-    width = 640
+    width = FIG_W
     body = []
 
     def draw(item, x, y, w):
@@ -519,11 +568,18 @@ def nest(code: str) -> str:
         else:
             inner = text_el(x + 12, y + head / 2, lines_, anchor='start')
             parts, cy = [], y + head
-            # 葉だけなら横に 3 つまで並べ、入れ子があれば縦に積む
-            cols = min(3, len(children)) if not any(c[2] for c in children) else 1
-            cw = (w - 24 - 10 * (cols - 1)) / cols
-            for i in range(0, len(children), cols):
-                row = [draw(c, x + 12 + j * (cw + 10), cy, cw) for j, c in enumerate(children[i:i + cols])]
+            # 続けて並ぶ葉は横に 3 つまで並べ、入れ子のある子は 1 行を使う (葉を横幅いっぱいに伸ばさない)
+            groups = []
+            for c in children:
+                if not c[2] and groups and groups[-1][0] and len(groups[-1][1]) < 3:
+                    groups[-1][1].append(c)
+                else:
+                    groups.append((not c[2], [c]))
+            leaf_cols = max((len(g) for leaf, g in groups if leaf), default=1)
+            for leaf, group in groups:
+                cols = max(leaf_cols, 2) if leaf else 1   # 葉の幅は図の中でそろえる
+                cw = (w - 24 - 10 * (cols - 1)) / cols
+                row = [draw(c, x + 12 + j * (cw + 10), cy, cw) for j, c in enumerate(group)]
                 parts += [r[0] for r in row]
                 cy += max(r[1] for r in row) + 10
             h = cy - y + 2
@@ -563,7 +619,7 @@ def grid(code: str) -> str:
         raise ValueError('grid の図に升が無い — 「名前 | 状態」を 1 行 1 升で書く')
     check_red(sum(c[0] for c in cells))
     cols = min(4, max(2, len(cells)))
-    width = 640
+    width = FIG_W
     cw = (width - 2 * PAD - 10 * (cols - 1)) / cols
     body, y = [], PAD
     if caption:
@@ -610,7 +666,7 @@ def compare(code: str) -> str:
     check_red(sum(r[3] for r in rows))
     changed = [r for r in rows if r[2]]
     lone = len(changed) == 1 and not changed[0][3]
-    width, label_w, mid = 640, 130, 44
+    width, label_w, mid = FIG_W, 130, 44
     col = (width - 2 * PAD - label_w - mid) / 2
     left, right = PAD + label_w, PAD + label_w + col + mid
     body, y = [], PAD
@@ -659,7 +715,7 @@ def stats(code: str) -> str:
     if not tiles or len(tiles) > 4:
         raise ValueError('stats のタイルは 1〜4 枚')
     check_red(sum(t[0] for t in tiles))
-    width = 640
+    width = FIG_W
     tw = (width - 2 * PAD - 10 * (len(tiles) - 1)) / max(len(tiles), 2)
     body, y = [], PAD
     if caption:
