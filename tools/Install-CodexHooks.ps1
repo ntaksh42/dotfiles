@@ -114,14 +114,20 @@ function Approve-DotfilesCodexHooks {
     }
 }
 
-$files = @('codex-check.mjs', 'reply-check.mjs', 'verify-check.mjs', 'japanese-check.mjs', 'compact-reinject.mjs', 'transcript.mjs')
+# 置くファイル名 → リポジトリ内のパス。reply-limits.json は reply-check.mjs が読む上限 (visual-explain と共有)
+$sources = [ordered]@{}
+foreach ($file in @('codex-check.mjs', 'reply-check.mjs', 'verify-check.mjs', 'japanese-check.mjs', 'compact-reinject.mjs', 'transcript.mjs')) {
+    $sources[$file] = "claude/hooks/$file"
+}
+$sources['reply-limits.json'] = 'claude/skills/visual-explain/limits.json'
+$files = @($sources.Keys)
 $contents = [ordered]@{}
 foreach ($file in $files) {
-    $source = Join-Path $PSScriptRoot "../claude/hooks/$file"
+    $source = Join-Path $PSScriptRoot "../$($sources[$file])"
     $content = if (Test-Path -LiteralPath $source) {
         [IO.File]::ReadAllText($source)
     } else {
-        (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/hooks/$file").Content
+        (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ntaksh42/dotfiles/main/$($sources[$file])").Content
     }
     $contents[$file] = $content.Replace([string][char]13 + [char]10, [string][char]10)
 }

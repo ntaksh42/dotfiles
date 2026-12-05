@@ -14,15 +14,20 @@ $settingsFile = Join-Path $ClaudeDir 'settings.json'
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node が見つからない（hook の実行に必要）' }
 
 New-Item -ItemType Directory -Path $hooksDir -Force | Out-Null
-# transcript.mjs は hook が import する共通処理なので、同じフォルダへ置く
-foreach ($file in @('reply-check.mjs', 'transcript.mjs')) {
-    $fileSource = Join-Path $PSScriptRoot "../claude/hooks/$file"
+# transcript.mjs は hook が import する共通処理、reply-limits.json は hook が読む上限 (visual-explain と共有) なので、同じフォルダへ置く
+$sources = [ordered]@{
+    'reply-check.mjs'   = 'claude/hooks/reply-check.mjs'
+    'transcript.mjs'    = 'claude/hooks/transcript.mjs'
+    'reply-limits.json' = 'claude/skills/visual-explain/limits.json'
+}
+foreach ($file in $sources.Keys) {
+    $fileSource = Join-Path $PSScriptRoot "../$($sources[$file])"
     $fileTarget = Join-Path $hooksDir $file
     if (Test-Path -LiteralPath $fileSource) {
         Copy-Item -LiteralPath $fileSource -Destination $fileTarget -Force
     } else {
         # Install-DevTools は GitHub から本スクリプトだけを一時フォルダへ取得して実行するため、手元に hook が無い
-        $content = (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/hooks/$file" -UseBasicParsing).Content
+        $content = (Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ntaksh42/dotfiles/main/$($sources[$file])" -UseBasicParsing).Content
         [System.IO.File]::WriteAllText($fileTarget, $content, (New-Object System.Text.UTF8Encoding $false))
     }
     Write-Host "配置: $fileTarget"

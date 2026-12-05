@@ -1,0 +1,35 @@
+{
+  "_comment": "visual-explain と reply-check hook が使う上限の唯一の置き場。数値を変えたら SKILL.md と references/ の記述も合わせる (tests/test_limits.py が照合する)",
+  "chat": {
+    "_comment": "会話で返す目安。hook の上限より狭く取る (見積もりの誤差で止められないように)",
+    "lines": 3,
+    "chars": 200,
+    "items": 3,
+    "decisions": 1,
+    "sentences": 2
+  },
+  "hook": {
+    "_comment": "reply-check.mjs が会話の返信を止める上限。行数は結論の 1 行を除いて数える",
+    "lines": 7,
+    "chars": 400,
+    "bullets": 5
+  },
+  "sheet": {
+    "_comment": "報告シートの検査 (assets/check-sheet.py)。prose を超えると new-sheet.py が詳細の形にする",
+    "title": 40,
+    "paragraph": 80,
+    "per_figure": 400,
+    "prose": 800,
+    "cell": 40
+  },
+  "figure": {
+    "_comment": "1 枚の図の上限 (scripts/figures.py)。grid・bars・sequence の箱は数えない",
+    "boxes": 7,
+    "red": 2
+  },
+  "comparison": {
+    "_comment": "比較シートの検査 (assets/check-sheet.py)",
+    "prose": 600,
+    "title": 120
+  }
+}

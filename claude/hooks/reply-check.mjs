@@ -1,6 +1,6 @@
 // Stop hook: 長い・構造のある返信を会話にそのまま出したら止めて、visual-explain のシートにまとめ直させる。
 // plugin や mod に依存しない単体スクリプト。~/.claude/settings.json の Stop に登録して使う（tools/Install-ReplyCheckHook.ps1）。
-// 判定は機械的な数え上げだけ: 空行を除いた行数から結論の 1 行目を除いて > 7、空白を除いた字数 > 400、Markdown の表、箇条書き 6 つ以上のどれか。
+// 判定は機械的な数え上げだけ: 空行を除いた行数 (結論の 1 行目を除く)、空白を除いた字数、Markdown の表、箇条書きの数。上限は limits.json の hook。
 // 行数だけだと、1 行に詰め込んだ長い箇条書きをすり抜けるので字数も見る。
 // 字数には URL・リンク先と Markdown の記号を入れない（読み手が読む文の長さではないので、数えると短い返信まで止める）。
 // 止めるのは 1 ターンに 1 回（stop_hook_active のとき・このターンで skill を呼んだとき・シートを出したときは通す）。
@@ -13,15 +13,30 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { toolUsesThisTurn } from './transcript.mjs'
 
-const MAX_LINES = 7
-const MAX_BULLETS = 5
-const MAX_CHARS = 400
-// 会話の目安。上の上限より狭く取る (見積もりの誤差で止められないように)。visual-explain の choose-form.py の
-// CHAT_LINES / CHAT_CHARS も同じ値にする。数値はこの hook と choose-form.py だけに置き、共通ルール (claude/CLAUDE.global.md) には書かない
-const TARGET_LINES = 3
-const TARGET_CHARS = 200
+// 上限と目安は visual-explain の limits.json にまとめてある (choose-form.py・check-sheet.py と共有)。
+// インストーラはこの hook の隣へ reply-limits.json として写す。リポジトリの中ではスキルのものを直接読む。
+// 見つからないときは何もしない (誤った値で止めるより通す)
+const LIMIT_FILES = ['reply-limits.json', '../skills/visual-explain/limits.json']
+export function loadLimits(dir = fileURLToPath(new URL('.', import.meta.url))) {
+  for (const name of LIMIT_FILES) {
+    try {
+      return JSON.parse(readFileSync(resolve(dir, name), 'utf8'))
+    } catch {
+      // 次の候補へ
+    }
+  }
+  return undefined
+}
+const LIMITS = loadLimits()
+const MAX_LINES = LIMITS?.hook.lines
+const MAX_BULLETS = LIMITS?.hook.bullets
+const MAX_CHARS = LIMITS?.hook.chars
+// 会話の目安。上の上限より狭く取る (見積もりの誤差で止められないように)。数値は limits.json だけに置き、
+// 共通ルール (claude/CLAUDE.global.md) には書かない
+const TARGET_LINES = LIMITS?.chat.lines
+const TARGET_CHARS = LIMITS?.chat.chars
 // モデルは書きながら字数を数えられないので、目安は文の数で伝え、合格する返信の実例を添える
-const TARGET_SENTENCES = 2
+const TARGET_SENTENCES = LIMITS?.chat.sentences
 const EXAMPLE = '原因は、候補を検索順に並べて 8 件で切っていることです。メンション履歴を上位に混ぜれば直ります。実装しますか？'
 const SKILL_NAME = 'visual-explain'
 // 作業の区切り (この後に報告を書くことが多い) とみなすコマンド
@@ -73,7 +88,7 @@ export function calledSkillThisTurn(transcriptLines) {
 
 // UserPromptSubmit: 返信を書く前に基準を思い出させる文を additionalContext で返す
 export function remind(input) {
-  if (process.env.REPLY_CHECK === 'off') return undefined
+  if (process.env.REPLY_CHECK === 'off' || !LIMITS) return undefined
   if (input.agent_id !== undefined) return undefined
   return {
     hookSpecificOutput: {
@@ -91,7 +106,7 @@ export function isWrapUp(toolName, toolInput) {
 }
 
 export function remindAtWrapUp(input) {
-  if (process.env.REPLY_CHECK === 'off') return undefined
+  if (process.env.REPLY_CHECK === 'off' || !LIMITS) return undefined
   if (input.agent_id !== undefined) return undefined
   if (!isWrapUp(input.tool_name, input.tool_input)) return undefined
   return {
@@ -103,7 +118,7 @@ export function remindAtWrapUp(input) {
 }
 
 export function decide(input, transcriptText) {
-  if (process.env.REPLY_CHECK === 'off') return undefined
+  if (process.env.REPLY_CHECK === 'off' || !LIMITS) return undefined
   if (input.stop_hook_active || input.agent_id !== undefined) return undefined
   const message = String(input.last_assistant_message ?? '')
   if (message.includes('::orca-visual')) return undefined

@@ -18,14 +18,17 @@ bars (量): 1 行が 1 本。`ラベル | 値` で、値の最初の数で棒の
     !7 行・400 字 | 88 回
 """
 import html
+import json
 import re
+from pathlib import Path
 
 W = 960
 PAD = 16
 CHAR_W = {True: 8.5, False: 15}   # ASCII かどうかで 1 字の幅を見積もる (font-size 14px)
 LINE_H = 20
-MAX_BOXES = 7    # 1 枚の図の箱の上限 (状態の升目・量・やり取りは除く)
-MAX_RED = 2      # 1 枚の図で赤くする要素の上限
+_LIMITS = json.loads((Path(__file__).resolve().parent.parent / 'limits.json').read_text(encoding='utf-8'))['figure']
+MAX_BOXES = _LIMITS['boxes']  # 1 枚の図の箱の上限 (状態の升目・量・やり取りは除く)
+MAX_RED = _LIMITS['red']      # 1 枚の図で赤くする要素の上限
 
 
 def check_budget(kind: str, boxes: int, red: int):
@@ -39,8 +42,23 @@ def check_red(red: int):
         raise ValueError(f'赤 (!) が {red} 個 (上限 {MAX_RED} 個) — 要点の要素だけに付ける')
 
 
+NUM_W = 10.5   # 数字は .num で太く大きく描くので、ASCII より広く見積もる
+NUM_RUN = re.compile(r'\d[\d,.]*')
+
+
 def text_w(s: str) -> float:
-    return sum(CHAR_W[ord(c) < 128] for c in s)
+    return sum(NUM_W if c.isdigit() else CHAR_W[ord(c) < 128] for c in s)
+
+
+def label_html(s: str, emphasize=True) -> str:
+    """箱の文字。数字だけを .num で大きく描き、量の変化を文字を読む前に目に入れる。"""
+    if not emphasize:
+        return html.escape(s)
+    out, last = [], 0
+    for m in NUM_RUN.finditer(s):
+        out += [html.escape(s[last:m.start()]), f'<tspan class="num">{html.escape(m.group(0))}</tspan>']
+        last = m.end()
+    return ''.join(out) + html.escape(s[last:])
 
 
 # 折り返してよい塊: 英数字の語 (- _ / の後では切れる)、カタカナ語や漢字語とそれに続くひらがな、ひらがなの並び
@@ -108,18 +126,32 @@ def text_el(x, y, lines, anchor='middle', cls=''):
     """lines を y を中心に縦に並べた <text>。"""
     top = y - (len(lines) - 1) * LINE_H / 2 + 5
     c = f' class="{cls}"' if cls else ''
+    num = cls not in ('cap', 'head', 'sub', 'edge-label', 'state')   # 見出しと補助の文字では数字を目立たせない
     if len(lines) == 1:
-        return f'<text x="{x:.0f}" y="{top:.0f}" text-anchor="{anchor}"{c}>{html.escape(lines[0])}</text>'
-    spans = ''.join(f'<tspan x="{x:.0f}" dy="{0 if i == 0 else LINE_H}">{html.escape(l)}</tspan>'
+        return f'<text x="{x:.0f}" y="{top:.0f}" text-anchor="{anchor}"{c}>{label_html(lines[0], num)}</text>'
+    spans = ''.join(f'<tspan x="{x:.0f}" dy="{0 if i == 0 else LINE_H}">{label_html(l, num)}</tspan>'
                     for i, l in enumerate(lines))
     return f'<text x="{x:.0f}" y="{top:.0f}" text-anchor="{anchor}"{c}>{spans}</text>'
+
+
+BADGE = re.compile(r'(<g class="(key|changed)"><rect x="(\d+)" y="(\d+)"[^>]*/>)')
+
+
+def badges(markup: str) -> str:
+    """要点の箱に ! 、変更の焦点の箱に ✓ の印を添える。色を区別できなくても、どの箱が要点か分かるようにする。"""
+    def add(m):
+        x, y = int(m.group(3)), int(m.group(4))
+        mark = '!' if m.group(2) == 'key' else '✓'
+        return (m.group(1) + f'<g class="badge"><circle cx="{x + 2}" cy="{y + 2}" r="9"/>'
+                f'<text x="{x + 2}" y="{y + 6}" text-anchor="middle">{mark}</text></g>')
+    return BADGE.sub(add, markup)
 
 
 def svg(height, body, label, width=W, fit=True):
     # 広い画面では枠いっぱいまで (最大 1.5 倍) 拡大して中央に置き、狭い画面では縮める
     grow = f' style="width:100%;max-width:{width * 1.5:.0f}px;margin-left:auto;margin-right:auto"' if fit else ''
     return (f'<svg viewBox="0 0 {width} {height:.0f}" width="{width}"{grow} role="img" aria-label="{html.escape(label)}">'
-            + ''.join(body) + '</svg>')
+            + badges(''.join(body)) + '</svg>')
 
 
 def split_caption(code: str):
@@ -576,6 +608,8 @@ def compare(code: str) -> str:
     if len(rows) > MAX_BOXES:
         raise ValueError(f'compare は {MAX_BOXES} 行まで ({len(rows)} 行) — 変わる観点に絞る')
     check_red(sum(r[3] for r in rows))
+    changed = [r for r in rows if r[2]]
+    lone = len(changed) == 1 and not changed[0][3]
     width, label_w, mid = 640, 130, 44
     col = (width - 2 * PAD - label_w - mid) / 2
     left, right = PAD + label_w, PAD + label_w + col + mid
@@ -584,8 +618,8 @@ def compare(code: str) -> str:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
         body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
         y += 18 + LINE_H * len(caption_lines)
-    body.append(text_el(left + col / 2, y + 10, ['BEFORE'], cls='head'))
-    body.append(text_el(right + col / 2, y + 10, ['AFTER'], cls='head'))
+    body.append(text_el(left + col / 2, y + 10, ['前'], cls='head'))
+    body.append(text_el(right + col / 2, y + 10, ['後'], cls='head'))
     y += 30
 
     def box(x, w, h, lines_, cls):
@@ -603,7 +637,7 @@ def compare(code: str) -> str:
             body.append(box(left, col, h, olds, 'old'))
             body.append(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
                         + arrow_head(x0, cy, x1, cy) + '</g>')
-            body.append(box(right, col, h, news, 'key' if key else 'changed'))
+            body.append(box(right, col, h, news, 'changed' if key or lone else 'after'))
         else:
             body.append(box(left, col * 2 + mid, h, [f'{olds[0]} (変化なし)'] if len(olds) == 1 else olds + ['(変化なし)'], 'same'))
         y += h + 10

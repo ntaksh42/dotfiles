@@ -33,6 +33,7 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE = SKILL_DIR / 'templates' / 'sheet.html'
 CHECKER = SKILL_DIR / 'assets' / 'check-sheet.py'
 FIGURES = SKILL_DIR / 'scripts' / 'figures.py'
+RENDER_CHECK = SKILL_DIR / 'scripts' / 'render-check.py'
 CONFIG = SKILL_DIR / 'output-config.toml'
 TABLE_FOLD = 15      # 自由な節の表は、データ行がこの数を超えたら残りを畳む
 STATES = {'要判断': 'ask', '要対応': 'act', '未完了': 'act', '対応不要': ''}
@@ -146,12 +147,25 @@ def clean_svg(svg: str) -> str:
     return re.sub(r'(?is)((?:xlink:)?href)\s*=\s*(["\']?)\s*javascript:[^"\'>]*\2', '', svg)
 
 
+def figure_example(lang: str) -> str:
+    """図の書式の誤りに添える、references/figures/<型>.md の最初の作例。エージェントが読み直さずに直せるようにする。"""
+    try:
+        text = (SKILL_DIR / 'references' / 'figures' / f'{lang}.md').read_text(encoding='utf-8')
+    except OSError:
+        return ''
+    m = re.search(r'^```' + re.escape(lang) + r'\n(.*?)^```', text, flags=re.M | re.S)
+    if not m:
+        return ''
+    body = '\n'.join('    ' + line for line in m.group(1).rstrip('\n').split('\n'))
+    return f'\n  正しい例 (references/figures/{lang}.md):\n    ```{lang}\n{body}\n    ```'
+
+
 def fence_html(lang: str, code: str, figure_wrap=True) -> str:
     if lang in FIG.RENDER:
         try:
             figure = FIG.RENDER[lang](code)
         except ValueError as e:
-            raise InputError(str(e)) from None
+            raise InputError(f'{e}{figure_example(lang)}') from None
         return f'<div class="figure">{figure}</div>' if figure_wrap and lang != 'sequence' else figure
     if lang == 'svg':
         svg = clean_svg(code)
@@ -993,6 +1007,7 @@ def main():
     ap.add_argument('--out', help='保存先を決め打ちする (このときは他の場所へ書かない)')
     ap.add_argument('--meta', help='タイトル上の小さな行 (省略時は REPORT · 種別 · 番号 · 日付 · リポジトリ名)')
     ap.add_argument('--save', action='store_true', help='ユーザーが保存を頼んだとき。シートでも output-config.toml の保存先へ残す')
+    ap.add_argument('--no-render', action='store_true', help='ヘッドレスのブラウザでの描画検査 (scripts/render-check.py) を省く')
     a = ap.parse_args()
     try:
         src = sys.stdin.buffer.read().decode('utf-8-sig') if a.source == '-' else Path(a.source).read_text(encoding='utf-8-sig')
@@ -1022,6 +1037,11 @@ def main():
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(page, encoding='utf-8')
     index = write_index(base) if kept else None
+    # 描画検査: 図の文字のはみ出しとスマホ幅の横はみ出し。NG のときは直すのが先なので測らない
+    render_warns, shots, skipped = [], [], None
+    if not errors and not a.no_render:
+        render_warns, shots, skipped = load_module('sheet_render_check', RENDER_CHECK).check(paths[0])
+        warns = warns + render_warns
 
     shape = f'形: {"詳細" if layout == "detail" else "シート"}' + (f' / 種別: {kind}' if kept else '')
     if errors and (layout == 'detail' or a.save) and not a.out:
@@ -1038,6 +1058,13 @@ def main():
         title = html.unescape(page.split('<title>')[1].split('</title>')[0]).replace('"', '')
         out.append(f'  会話に貼る行: ::orca-visual{{file="{shown.name}" title="{title}"}}')
     out += [f'  NG  {e}' for e in errors] + [f'  ??  {w}' for w in warns]
+    if render_warns:
+        out += [f'  画面 {p}  (Read で見て確かめる)' for p in shots]
+    if layout == 'detail' and shots and not errors:
+        # 詳細は読み手が多くの時間を使うので、最初の画面だけで結論が伝わるかを文脈の無い読み手で試す
+        out.append(f'  5 秒テスト: {shots[0]} を references/five-second-test.md の手順でサブエージェントに見せる')
+    elif skipped and not a.no_render:
+        out.append(f'  描画検査を省いた: {skipped} — 見た目は未検証')
     if not errors and not warns:
         out.append('  OK  不備なし')
     say('\n'.join(out))
