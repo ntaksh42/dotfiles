@@ -110,6 +110,14 @@ test('会話の目安は choose-form.py と差し込み文で同じ値', () => {
   assert.match(form, new RegExp(`^CHAT_CHARS = ${chars}$`, 'm'))
 })
 
+test('箇条書きの上限は会話 (この hook) とシート (check-sheet.py) で同じ値', () => {
+  const root = new URL('../../', import.meta.url)
+  const hook = readFileSync(new URL('claude/hooks/reply-check.mjs', root), 'utf8')
+  const sheet = readFileSync(new URL('claude/skills/visual-explain/assets/check-sheet.py', root), 'utf8')
+  const [, max] = hook.match(/^const MAX_BULLETS = (\d+)$/m)
+  assert.match(sheet, new RegExp(`^REPORT_BULLET_LIMIT = ${max}\\b`, 'm'))
+})
+
 test('共通ルールには報告の数値を書かない (数値は hook の差し込み文だけに置く)', () => {
   const rules = readFileSync(new URL('../CLAUDE.global.md', import.meta.url), 'utf8')
   const report = rules.slice(rules.indexOf('# 報告'), rules.indexOf('\n# ', rules.indexOf('# 報告')))

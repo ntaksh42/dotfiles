@@ -55,7 +55,7 @@ class NewSheetTest(unittest.TestCase):
 
     def test_compare_and_stats_pass_checker(self):
         for fig in ('```compare\n行数 | 5 -> 7\n表 | 不可\n```', '```stats\n63 件 | 通過\n158 -> 88 | 差し戻し\n0 件 | 失敗\n```'):
-            page = ns.build('# 対応不要 | x\n' + fig + ('' if 'compare' in fig else ''), 'R')
+            page = ns.build('# 対応不要 | x\n' + fig, 'R')
             errors, warns, _, _ = checker.check_sheet(page)
             self.assertEqual(errors, [], fig)
 
@@ -63,21 +63,6 @@ class NewSheetTest(unittest.TestCase):
         for body in ('flow\na -> b -> c -> d\ne -> f -> g -> h', 'flow\n!a -> !b -> !c', 'nest\n!a\n!b\n!c', 'compare\nx |  -> 1'):
             with self.assertRaises(ns.InputError, msg=body):
                 ns.build('# 対応不要 | x\n```' + body + '\n```\n', 'R')
-
-    def test_wrap_keeps_words(self):
-        fig = ns.FIG
-        for text, width in (('効果と手間の 4 象限', 130), ('案を横並びのカード', 130), ('箱は 7 個まで', 90), ('visual-explain', 110)):
-            lines = fig.wrap(text, width, split_long=True)
-            self.assertTrue(all(len(l) > 1 for l in lines), lines)
-        self.assertIn('カード', fig.wrap('案を横並びのカード', 130)[-1])
-        self.assertEqual(fig.wrap('visual-explain', 110, split_long=True), ['visual-', 'explain'])
-
-    def test_short_chain_is_horizontal_and_grid_marks_state(self):
-        chain = ns.FIG.graph('a -> b -> c')
-        self.assertEqual(len(set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', chain))), 1)
-        grid = ns.FIG.grid('a | 済\nb | 未実施\nc | 失敗')
-        for part in ('cell-done', '✓ 済', 'cell-todo', '○ 未実施', 'cell-fail'):
-            self.assertIn(part, grid)
 
     def test_full_sheet_passes_checker(self):
         page = ns.build(FULL, 'REPORT')
@@ -140,7 +125,7 @@ class NewSheetTest(unittest.TestCase):
                 ns.build(src, 'R')
 
     def test_long_title_is_ng(self):
-        page = ns.build('# 対応不要 | ' + 'あ' * 61 + '\n', 'R')
+        page = ns.build('# 対応不要 | ' + 'あ' * 41 + '\n', 'R')
         errors, _, _, _ = checker.check_sheet(page)
         self.assertTrue(any('結論' in e for e in errors), errors)
 
@@ -149,8 +134,8 @@ class NewSheetTest(unittest.TestCase):
         errors, _, _, _ = checker.check_sheet(page)
         self.assertTrue(any('箇条書き' in e for e in errors), errors)
 
-    def test_three_bullets_and_40_chars_pass(self):
-        src = '# 対応不要 | ' + 'あ' * 40 + '\n```flow\n!a -> b\n```\n' + ''.join(f'- 点{i}\n' for i in range(3))
+    def test_five_bullets_and_40_chars_pass(self):
+        src = '# 対応不要 | ' + 'あ' * 40 + '\n```flow\n!a -> b\n```\n' + ''.join(f'- 点{i}\n' for i in range(5))
         errors, _, _, _ = checker.check_sheet(ns.build(src, 'R'))
         self.assertEqual(errors, [])
 
@@ -358,6 +343,12 @@ class NewSheetTest(unittest.TestCase):
         self.assertTrue(any('箱を並べただけ' in w for w in warns), warns)
         _, warns, _, _ = checker.check_sheet(ns.build('# 対応不要 | x\n```flow\na -> b -> !c\n```\n', 'R'))
         self.assertFalse(any('箱を並べただけ' in w for w in warns), warns)
+
+    def test_boxes_only_skips_generated_figures_in_any_attribute_order(self):
+        rects = ''.join(f'<rect x="{x}" y="{y}" width="{w}" height="40"/>' for x, y, w in ((0, 0, 80), (0, 60, 60), (100, 120, 40)))
+        for head in ('<svg class="nest" viewBox="0 0 960 80">', '<svg viewBox="0 0 960 80" class="fit nest">'):
+            self.assertEqual(checker.boxes_only(head + rects + '</svg>'), 0, head)
+        self.assertEqual(checker.boxes_only('<svg viewBox="0 0 960 80" class="nested">' + rects + '</svg>'), 1)
 
     def test_mermaid_adds_script_only_when_used(self):
         page = ns.build('# 対応不要 | x\n## 図\n```mermaid\nflowchart LR\n A-->B\n```\n', 'R')

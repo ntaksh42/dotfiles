@@ -8,7 +8,7 @@
   - 問いカード・回答フォームの混入 (推奨は論点の下の .pick 行に書く)
   - 相対 URL の外部参照 (self-contained 違反)
   - 比較シート: 推奨の行 (.pick) が無い論点、文字の多すぎ (本文の文章 600 字超、結論 120 字超)
-  - 報告シート (NG): 結論 40 字超、「次:」の埋め草、箇条書き 4 個以上、図の欠落、
+  - 報告シート (NG): 結論 40 字超、「次:」の埋め草、箇条書き 6 個以上、図の欠落、
     段落・箇条書き 1 つが 80 字超、本文 400 字ごとに図 1 枚に満たない (後ろ 3 つは詳細にも当てる)
   - 報告シート (警告): 図がある場合の要点の印 (class="key") の欠落、タイトルの状態の語の欠落・ずれ、
     本文 800 字超、表のセル 40 字超、畳みが本文より長い、
@@ -31,7 +31,7 @@ CONCL_LIMIT = 120
 REPORT_PROSE_LIMIT = 800
 REPORT_CONCL_LIMIT = 40
 REPORT_CELL_LIMIT = 40
-REPORT_BULLET_LIMIT = 3
+REPORT_BULLET_LIMIT = 5      # reply-check.mjs の MAX_BULLETS と同じ値
 REPORT_PARA_LIMIT = 80       # 段落・箇条書き 1 つの上限
 REPORT_PER_FIGURE = 400      # 本文の文章はこの字数ごとに図が 1 枚要る
 STATE_WORDS = r'対応不要|要判断\s*\d+\s*件|要対応|未完了'
@@ -80,7 +80,8 @@ def boxes_only(live: str) -> int:
         return m.group(1) if m else None
     n = 0
     for svg in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
-        if re.match(r'<svg class="(nest|grid|stats)"', svg):  # 生成器が描く構成・状態・数字の図
+        cls = re.match(r'<svg\s[^>]*?\bclass=["\']([^"\']*)["\']', svg)
+        if cls and {'nest', 'grid', 'stats'} & set(cls.group(1).split()):  # 生成器が描く構成・状態・数字の図
             continue
         if re.search(r'<(line|path|polyline|polygon)\b|class=["\'][^"\']*\bbar\b', svg):
             continue
