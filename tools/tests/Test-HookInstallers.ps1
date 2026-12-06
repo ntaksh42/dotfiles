@@ -34,6 +34,29 @@ try {
         (Test-Path -LiteralPath (Join-Path $codexDir 'hooks\compact-reinject.mjs')) -and
         (ConvertFrom-Json $out).hookSpecificOutput.hookEventName -eq 'UserPromptSubmit'
     }
+    Test-Case 'Antigravity installer preserves other hook groups and is idempotent' {
+        $configDir = Join-Path $scratch 'agy config'
+        $configPath = Join-Path $configDir 'hooks.json'
+        New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+        $original = '{"other":{"Stop":[{"command":"other-script","type":"command"}]},"dotfiles-checks":{"enabled":false}}'
+        [IO.File]::WriteAllText($configPath, $original)
+        $installer = Join-Path $repo 'tools/Install-AgyHooks.ps1'
+        & $installer -ConfigDir $configDir 6>$null
+        $before = (Get-FileHash -LiteralPath $configPath).Hash
+        & $installer -ConfigDir $configDir 6>$null
+        $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable
+        $group = $config['dotfiles-checks']
+        $runner = Join-Path $configDir 'dotfiles-hooks/agy-check.mjs'
+        $payload = '{"hookEventName":"PreInvocation","invocationNum":0,"transcriptPath":"C:/.gemini/antigravity-cli/brain/id/trace.jsonl"}'
+        $out = $payload | node $runner | ConvertFrom-Json
+        $backup = @(Get-ChildItem -LiteralPath $configDir -Filter 'hooks.json.backup.*')
+        $before -ceq (Get-FileHash -LiteralPath $configPath).Hash -and
+        $backup.Count -eq 1 -and [IO.File]::ReadAllText($backup[0].FullName) -ceq $original -and
+        $config.other.Stop[0].command -ceq 'other-script' -and $group.enabled -eq $false -and
+        'write_file' -cmatch $group.PreToolUse[0].matcher -and
+        $group.Stop[0].command -ceq ('node "' + $runner.Replace('\', '/') + '"') -and
+        $out.injectSteps[0].systemMessage.systemMessage -match '\[reply-check\]'
+    }
 }
 finally {
     $resolvedScratch = [IO.Path]::GetFullPath($scratch)

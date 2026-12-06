@@ -130,6 +130,7 @@ if ($h.Throw) { throw $h.Throw }
         if ($script:failIds.ContainsKey($Uri)) { throw "download failed: $Uri" }
         $spec = $script:installerSpec[$Uri]
         if (-not $spec) { $spec = @{} }
+        if (-not $OutFile) { return [pscustomobject]@{ Content = $spec.Content } }
         $h = $global:InstallerHarness
         $h.Uri = $Uri; $h.CreateFile = $spec.CreateFile; $h.Throw = $spec.Throw; $h.Hook = $spec.Hook
         Set-Content -LiteralPath $OutFile -Value $script:installerBody
@@ -584,6 +585,33 @@ if ($h.Throw) { throw $h.Throw }
         Invoke-Install
         $script:log.Contains('All dev tools already installed.') -and $script:prompts.Count -eq 0 -and
         $script:wingetCalls.Count -eq 0 -and $script:syncCount -eq 1
+    }
+
+    Test-Case 'Antigravity hook catalog skips the installer and all downloads when agy is absent' {
+        Reset-Fake
+        $script:cmdPresent['agy'] = $false
+        $tool = $originalCatalog | Where-Object Name -eq 'Antigravity CLI hooks'
+        if (-not $tool) { return $false }
+        $script:DevTools = @($tool.Clone())
+        $script:DevTools[0].Path = Join-Path $script:work 'agy/agy-check.mjs'
+        Invoke-Install -Yes
+        $script:detectCalls -contains $tool.Name -and
+        $script:log.Contains("'agy' not found; skipping.") -and
+        $script:downloads.Count -eq 0 -and $script:installerCalls.Count -eq 0 -and
+        -not (Test-Path -LiteralPath (Split-Path -Parent $script:DevTools[0].Path))
+    }
+
+    Test-Case 'Antigravity hook catalog dispatches the installer when agy is available' {
+        Reset-Fake
+        Set-Present 'agy'
+        $tool = $originalCatalog | Where-Object Name -eq 'Antigravity CLI hooks'
+        if (-not $tool) { return $false }
+        $script:DevTools = @($tool.Clone())
+        $script:DevTools[0].Path = Join-Path $script:work 'agy/agy-check.mjs'
+        $script:installerSpec["$script:DotfilesRawBase/claude/skills/visual-explain/limits.json"] = @{ Content = '{}' }
+        Invoke-Install -Yes
+        $script:installerCalls.Count -eq 1 -and
+        $script:installerCalls[0] -ceq "$($tool.Id)|" -and (Get-Row $tool.Name).Result -ceq 'OK'
     }
 
     # ======================================================================================
