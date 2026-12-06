@@ -38,6 +38,38 @@ class FiguresTest(unittest.TestCase):
             self.assertLessEqual(width, fig.FIG_W, kind)
         self.assertIn(f'min-width:{fig.FIG_W * fig.MIN_SCALE:.0f}px', fig.compare('a | x -> y'))
 
+    def test_compare_reads_pipe_as_before_after(self):
+        compare = fig.compare('条件 | 何でも | !同じ要素だけ\nid | 新しい id | 渡した id')
+        self.assertNotIn('|', re.sub(r'<[^>]+>', '', compare))
+        self.assertNotIn('変化なし', compare)
+        self.assertIn('class="key"', compare.replace('class="changed"', 'class="key"'))
+
+    def test_unicode_arrow_is_read(self):
+        self.assertEqual(len(re.findall(r'<rect ', fig.flow('a → b → c'))), 3)
+        self.assertEqual(len(re.findall(r'<rect ', fig.graph('a → b'))), 2)
+        self.assertNotIn('変化なし', fig.compare('a | x → y'))
+
+    def test_compare_rejects_three_values(self):
+        for code in ('a | x -> y -> z', 'a | x | y | z'):
+            with self.assertRaises(ValueError):
+                fig.compare(code)
+
+    def test_long_chain_folds_instead_of_stacking(self):
+        chain = fig.graph('a -> b\nb -> c\nc -> d\nd -> e')
+        self.assertEqual(len(set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', chain))), 2)
+
+    def test_long_text_widens_boxes(self):
+        flow = fig.flow('とても長い説明の箱でここに長い文章を書いてしまったケース -> 次')
+        self.assertGreater(float(re.search(r'viewBox="0 0 ([\d.]+)', flow).group(1)), 380)
+
+    def test_single_tile_is_centered(self):
+        for svg in (fig.stats('1 件 | a'), fig.grid('a | 済')):
+            x, w = (float(v) for v in re.search(r'<rect x="([^"]+)" y="[^"]+" width="([^"]+)"', svg).groups())
+            self.assertAlmostEqual(x + w / 2, fig.FIG_W / 2, delta=2)
+
+    def test_grid_does_not_repeat_mark(self):
+        self.assertNotIn('✓ ✓', fig.grid('a | ✓ 済\nb | 済'))
+
     def test_long_flow_folds(self):
         rows = set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', fig.flow('a -> b -> c -> d -> e')))
         self.assertEqual(len(rows), 2)
