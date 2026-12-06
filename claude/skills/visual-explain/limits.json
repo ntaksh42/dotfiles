@@ -18,7 +18,6 @@
     "_comment": "報告シートの検査 (assets/check-sheet.py)。prose を超えると new-sheet.py が詳細の形にする",
     "title": 40,
     "paragraph": 80,
-    "per_figure": 400,
     "prose": 800,
     "cell": 40
   },

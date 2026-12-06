@@ -8,14 +8,11 @@
   - 問いカード・回答フォームの混入 (推奨は論点の下の .pick 行に書く)
   - 相対 URL の外部参照 (self-contained 違反)
   - 比較シート: 推奨の行 (.pick) が無い論点、文字の多すぎ (本文の文章 600 字超、結論 120 字超)
-  - 報告シート (NG): 結論 40 字超、「次:」の埋め草、箇条書き 6 個以上、図の欠落、
-    段落・箇条書き 1 つが 80 字超、本文 400 字ごとに図 1 枚に満たない (後ろ 3 つは詳細にも当てる)
+  - 報告シート (NG): 結論 40 字超、「次:」の埋め草、箇条書き 6 個以上、段落・箇条書き 1 つが 80 字超
   - 報告シート (警告): 図がある場合の要点の印 (class="key") の欠落、タイトルの状態の語の欠落・ずれ、
     本文 800 字超、表のセル 40 字超、畳みが本文より長い、
-    表のセルの埋め草 (「特になし」「引き続き注視」など、することの無い対応案)
-  - 報告シートと詳細の両方 (警告): 優先の指摘が 2 件以上なら、図をその件数以上求める。
-    矢印・線・棒が無く、箱を並べただけの図 (表と同じ内容になりやすい)
-  - 詳細 (<!-- report-sheet detail -->): 本文の総量・箇条書きの個数の目安は当てない。図と段落の上限は当てる
+    表のセルの埋め草 (「特になし」「引き続き注視」など、することの無い対応案)、箱を並べただけの図
+  - 詳細 (<!-- report-sheet detail -->): 本文の総量・箇条書きの個数の目安は当てない。段落の上限は当てる
 
 終了コード 0 = 出してよい / 1 = 直してから出す。標準ライブラリのみ (python3.8+)。
 """
@@ -36,7 +33,6 @@ REPORT_CONCL_LIMIT = LIMITS['sheet']['title']
 REPORT_CELL_LIMIT = LIMITS['sheet']['cell']
 REPORT_BULLET_LIMIT = LIMITS['hook']['bullets']      # 会話の箇条書きの上限と同じ
 REPORT_PARA_LIMIT = LIMITS['sheet']['paragraph']     # 段落・箇条書き 1 つの上限
-REPORT_PER_FIGURE = LIMITS['sheet']['per_figure']    # 本文の文章はこの字数ごとに図が 1 枚要る
 # 図の見出しが題名で終わっている (結論の文になっていない) ときの語尾
 TOPIC_CAPTION = r'(もの|一覧|構成|内容|概要|まとめ|について|状況|結果|比較|変更|違い|流れ|仕組み|関係|全体像|範囲|手順|一覧表)$'
 STATE_WORDS = r'対応不要|要判断\s*\d+\s*件|要対応|未完了'
@@ -123,27 +119,15 @@ def check_sheet(html: str):
         warns.append('<!-- review-sheet-format: v6 --> が無い (どの規約で書いたシートかの目印)')
     total, concl = prose_length(live)
     if is_report:
-        n_decisions = len(re.findall(r'<section class=["\']decision["\']', live))
         row_names = [htmllib.unescape(re.sub(r'<span class=["\']tag[^>]*>.*?</span>|<[^>]+>', '', t)).strip()
                      for t in re.findall(r'<strong class=["\']item-name["\']>(.*?)</strong>', live, flags=re.DOTALL)]
-        n_rows = len(row_names)
         copied = copied_figure(live, row_names)
         if copied:
             warns.append(f'図の箱の語が項目の名前の書き写し ({copied}) — 図にはタイトルの結論 (何が起きるか) を描く')
-        n_svg = len(re.findall(r'<svg\b', live))
         n_boxes = boxes_only(live)
         if n_boxes:
             warns.append(f'矢印も棒も無く箱を並べただけの図が {n_boxes} 枚 — 流れなら flow の記法で矢印を付け、量なら bars にする。表と同じ内容なら省く')
-        n_priority = len(re.findall(r'class=["\']item priority["\']', live))
-        # シートでも詳細でも、重い指摘には 1 件ずつ図を求める (冒頭の図が 1 件を兼ねてよい)
-        if n_priority >= 2 and n_svg < n_priority:
-            warns.append(f'優先の指摘が {n_priority} 件あるのに図が {n_svg} 枚 — 重い指摘には 1 件ずつ「画面と実際」の図を自由な節に置く')
-        # 要判断が主役で項目が 3 行以下のシートは描く形が無いことが多いので、図を求めない
-        if '<svg' not in live and 'class="mermaid"' in live:
-            pass  # Mermaid の図は描画前に印を付けられないので、要点の印を求めない
-        elif '<svg' not in live and not (n_decisions and n_rows <= 3):
-            errors.append('図が無い — 結論を flow / sequence / bars / svg の図で描き、文はそのラベルに移す')
-        elif not re.search(r'class=["\'][^"\']*\b(key|changed|cell-done|cell-fail)\b', live):
+        if '<svg' in live and not re.search(r'class=["\'][^"\']*\b(key|changed|cell-done|cell-fail)\b', live):
             warns.append('要点の印 (class="key") が無い — 図の中で要点の要素だけを赤くする')
         for fig in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
             # compare で変わる行が 2 つ以上あり焦点が無いと、どの行も同じ強さになり、どこを見るか分からない
@@ -158,10 +142,7 @@ def check_sheet(html: str):
                       if n > REPORT_PARA_LIMIT]
         if long_paras:
             errors.append(f'段落・箇条書き {len(long_paras)} 個が {REPORT_PARA_LIMIT} 字超 (最長 {max(long_paras)} 字)。'
-                          '図に描いて文を削る。経緯は「## 付録」に畳む')
-        n_figures = n_svg + len(re.findall(r'<pre class=["\']mermaid["\']', live))
-        if n_figures and total > n_figures * REPORT_PER_FIGURE:
-            errors.append(f'本文の文章 {total} 字に図が {n_figures} 枚 — {REPORT_PER_FIGURE} 字ごとに 1 枚要る。図を足すか文を削る')
+                          '文を分けるか短くする。経緯は「## 付録」に畳む')
         title = re.search(r'<h1\b[^>]*>(.*?)</h1>', live, flags=re.DOTALL)
         if title:
             state = re.search(r'<span class=["\']state\b[^"\']*["\'][^>]*>(.*?)</span>', title.group(1), flags=re.DOTALL)

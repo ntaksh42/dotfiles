@@ -2,6 +2,8 @@
 import importlib.util
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +61,26 @@ class FigureExampleTest(unittest.TestCase):
     def test_every_type_has_example(self):
         for kind in ns.FIG.RENDER:
             self.assertIn(f'```{kind}', ns.figure_example(kind), kind)
+
+
+class SheetWithUnavailableBrowserTest(unittest.TestCase):
+    def test_returns_sheet_when_browser_cannot_launch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            browser = Path(tmp) / 'not-a-browser.exe'
+            browser.write_bytes(b'not an executable')
+            out = Path(tmp) / 'report.html'
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'scripts/new-sheet.py'), '-', '--out', str(out)],
+                input=sheet('```flow', '確認する -> !結果を見る', '```'),
+                encoding='utf-8', capture_output=True,
+                env={**os.environ, 'PYTHONUTF8': '1', 'VISUAL_EXPLAIN_RENDER': 'on',
+                     'VISUAL_EXPLAIN_BROWSER': str(browser)},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(out.as_uri(), result.stdout)
+            self.assertIn('見た目は未検証', result.stdout)
+            self.assertNotIn('OK  不備なし', result.stdout)
+            self.assertTrue(out.is_file())
 
 
 checker = load('check_sheet_for_render', 'assets/check-sheet.py')

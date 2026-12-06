@@ -409,6 +409,7 @@ def render_head(lines):
     parts = [f'<h1><span class="{cls}">{html.escape(state)}</span>{inline(concl)}</h1>']
     rest = lines[lines.index(title_line) + 1:]
     sub, nxt, pts, figs, fence = [], None, [], [], None
+    changes = {'課題': [], '修正': []}
     for line in rest:
         if fence is not None:
             if line.lstrip().startswith('```'):
@@ -420,10 +421,14 @@ def render_head(lines):
             fence = (line.strip()[3:].strip() or 'svg', [])
         elif re.match(r'^次\s*[:：]', line):
             nxt = re.sub(r'^次\s*[:：]\s*', '', line)
+        elif change := re.fullmatch(r'(課題|修正)\s*[:：]\s*(\S.*?)\s*', line):
+            changes[change.group(1)].append(change.group(2))
         elif re.match(r'^[-*]\s+', line):
             pts.append(re.sub(r'^[-*]\s+', '', line))
         elif line.strip():
             sub.append(line.strip())
+    for label, values in changes.items():
+        parts.extend(f'<p class="change-point"><b>{label}</b><span>{inline(value)}</span></p>' for value in values)
     if sub:
         parts.append(f'<p class="sub">{inline(" ".join(sub))}</p>')
     if nxt:
@@ -1042,7 +1047,10 @@ def main():
     # 描画検査: 図の文字のはみ出しとスマホ幅の横はみ出し。NG のときは直すのが先なので測らない
     render_warns, shots, skipped = [], [], None
     if not errors and not a.no_render:
-        render_warns, shots, skipped = load_module('sheet_render_check', RENDER_CHECK).check(paths[0])
+        try:
+            render_warns, shots, skipped = load_module('sheet_render_check', RENDER_CHECK).check(paths[0])
+        except OSError as exc:
+            skipped = f'ブラウザの起動・描画・後片付けでエラーが発生した ({exc})'
         warns = warns + render_warns
 
     shape = f'形: {"詳細" if layout == "detail" else "シート"}' + (f' / 種別: {kind}' if kept else '')
@@ -1067,7 +1075,7 @@ def main():
         out.append(f'  5 秒テスト: {shots[0]} を references/five-second-test.md の手順でサブエージェントに見せる')
     elif skipped and not a.no_render:
         out.append(f'  描画検査を省いた: {skipped} — 見た目は未検証')
-    if not errors and not warns:
+    if not errors and not warns and not skipped:
         out.append('  OK  不備なし')
     say('\n'.join(out))
     sys.exit(1 if errors else 0)

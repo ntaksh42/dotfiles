@@ -18,7 +18,7 @@ class LimitsInDocsTest(unittest.TestCase):
         for phrase in (
             f"会話の目安は {c['lines']} 行・{c['chars']} 字・{c['items']} 項目・要判断 {c['decisions']} 問",
             f"hook の上限 ({h['lines']} 行・{h['chars']} 字・{h['bullets']} 項目)",
-            f"段落が {s['paragraph']} 字超・本文 {s['per_figure']} 字ごとに図 1 枚",
+            f"段落が {s['paragraph']} 字超",
             f"本文の文章が {s['prose']} 字以内",
         ):
             self.assertIn(phrase, text)
@@ -28,7 +28,6 @@ class LimitsInDocsTest(unittest.TestCase):
         text = read('references/sheet-input.md')
         for phrase in (
             f"段落・箇条書き 1 つが {s['paragraph']} 字超",
-            f"本文の文章 {s['per_figure']} 字ごとに図",
             f"結論 (タイトル) {s['title']} 字超",
             f"箇条書き {h['bullets']} 個まで",
             f"本文は {s['prose']} 字",

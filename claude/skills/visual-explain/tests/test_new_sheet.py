@@ -59,6 +59,18 @@ class NewSheetTest(unittest.TestCase):
             errors, warns, _, _ = checker.check_sheet(page)
             self.assertEqual(errors, [], fig)
 
+    def test_change_points_appear_before_the_comparison(self):
+        src = ('# 対応不要 | 描画検査の失敗後もリンクを返す\n'
+               '課題: 作成済みのリンクが出ない。\n修正：検査に失敗しても `HTML` のリンクを返す。\n'
+               '```compare\n利用者への結果 | エラーで終了 -> !リンクと未検証を表示\n```\n')
+        page = ns.build(src, 'R')
+        problem = '<p class="change-point"><b>課題</b><span>作成済みのリンクが出ない。</span></p>'
+        fix = '<p class="change-point"><b>修正</b><span>検査に失敗しても <code>HTML</code> のリンクを返す。</span></p>'
+        self.assertLess(page.index('</h1>'), page.index(problem))
+        self.assertLess(page.index(problem), page.index(fix))
+        self.assertLess(page.index(fix), page.index('<div class="lead">'))
+        self.assertEqual(checker.check_sheet(page)[:2], ([], []))
+
     def test_figure_budget(self):
         for body in ('flow\na -> b -> c -> d\ne -> f -> g -> h', 'flow\n!a -> !b -> !c', 'nest\n!a\n!b\n!c', 'compare\nx |  -> 1'):
             with self.assertRaises(ns.InputError, msg=body):
@@ -159,13 +171,17 @@ class NewSheetTest(unittest.TestCase):
         one = ns.build('# 対応不要 | x\n## 項目\n- a: b\n- c: d\n', 'R')
         self.assertNotIn('class="lane-h"', one)
 
-    def test_no_figure_warning_for_decision_sheet(self):
-        page = ns.build('# 要判断 1 件 | x\n次: 選ぶ\n## 要判断: q\n推奨: a — 理由\n', 'R')
-        _, warns, _, _ = checker.check_sheet(page)
-        self.assertFalse(any('図が無い' in w for w in warns), warns)
-        self.assertEqual(checker.check_sheet(page)[0], [])
-        plain = ns.build('# 対応不要 | x\n', 'R')
-        self.assertTrue(any('図が無い' in e for e in checker.check_sheet(plain)[0]))
+    def test_figure_free_sheet_passes(self):
+        for src in ('# 要判断 1 件 | x\n次: 選ぶ\n## 要判断: q\n推奨: a — 理由\n', '# 対応不要 | x\n'):
+            self.assertEqual(checker.check_sheet(ns.build(src, 'R'))[:2], ([], []))
+
+    def test_table_only_report_passes(self):
+        src = ('# 対応不要 | 検索にかかる時間を比較した\n## 実行結果\n'
+               '| 方法 | 所要時間 |\n|---|---|\n| A | 12 秒 |\n| B | 7 秒 |\n')
+        page = ns.build(src, 'R')
+        self.assertIn('<table', page)
+        self.assertNotIn('<svg', page)
+        self.assertEqual(checker.check_sheet(page)[:2], ([], []))
 
     def test_next_only_when_written(self):
         # 要判断があっても「次」の行は足さない。タイトルの「要判断 n 件」で伝わる
@@ -212,14 +228,10 @@ class NewSheetTest(unittest.TestCase):
     def test_detail_skips_sheet_limits_but_keeps_title_limit(self):
         fig = '```flow\n!a -> b\n```\n'
         paras = ''.join('あ' * 70 + '\n\n' for _ in range(13))
-        src = '# 要対応 | x\n' + fig + ''.join(f'- 点{i}\n' for i in range(7)) + '## 背景\n' + paras + fig + fig
+        src = '# 要対応 | x\n' + ''.join(f'- 点{i}\n' for i in range(7)) + '## 背景\n' + paras
         errors, warns, _, _ = checker.check_sheet(ns.build(src, 'R'))
         self.assertEqual((errors, warns), ([], []))
-        # 詳細でも図と段落の上限は当てる
-        errors = checker.check_sheet(ns.build(src.replace(fig, ''), 'R'))[0]
-        self.assertTrue(any('図が無い' in e for e in errors), errors)
-        errors = checker.check_sheet(ns.build('# 要対応 | x\n' + fig + '## 背景\n' + paras, 'R'))[0]
-        self.assertTrue(any('字ごとに' in e for e in errors), errors)
+        # 詳細でも段落とタイトルの上限は当てる
         errors = checker.check_sheet(ns.build('# 要対応 | x\n' + fig + '## 背景\n' + 'あ' * 81 + '\n', 'R'))[0]
         self.assertTrue(any('字超' in e for e in errors), errors)
         long_title = ns.build('# 要対応 | ' + 'あ' * 41 + '\n' + fig, 'R')
@@ -590,21 +602,31 @@ class NewSheetTest(unittest.TestCase):
         _, warns, _, _ = checker.check_sheet(ns.build(src.replace('<text>beta</text><text>gamma</text>', ''), 'R'))
         self.assertFalse(any('書き写し' in w for w in warns), warns)
 
-    def test_checker_wants_figures_for_heavy_findings_in_detail(self):
-        fig = '```svg\n<svg viewBox="0 0 9 9"><g class="key"><rect/></g></svg>\n```\n'
-        src = '# 要対応 | x\n' + fig + '## 項目\n- [優先] a: b\n- [優先] c: d\n## 背景\n' + 'あ' * 900 + '\n'
-        _, warns, _, _ = checker.check_sheet(ns.build(src, 'R'))
-        self.assertTrue(any('図が 1 枚' in w for w in warns), warns)
-        _, warns, _, _ = checker.check_sheet(ns.build(src + '## 何が起きるか\n' + fig, 'R'))
-        self.assertFalse(any('図が 1 枚' in w for w in warns), warns)
+    def test_independent_priority_findings_need_no_figures(self):
+        src = ('# 要対応 | 保存先と再試行の確認が必要\n## 項目\n'
+               '- [優先] 保存先: 画面で確認できない\n  対応: 保存先を表示する\n'
+               '- [優先] 再試行: 可否を未確認\n  対応: 実機で確認する\n')
+        page = ns.build(src, 'R')
+        self.assertEqual(page.count('class="item priority"'), 2)
+        self.assertNotIn('<svg', page)
+        self.assertEqual(checker.check_sheet(page)[:2], ([], []))
 
-    def test_checker_wants_one_figure_per_heavy_finding_in_short_sheet(self):
-        fig = '```svg\n<svg viewBox="0 0 9 9"><g class="key"><rect/></g></svg>\n```\n'
-        src = '# 要対応 | x\n' + fig + '## 項目\n- [優先] a: b\n- [優先] c: d\n- [優先] e: f\n'
-        _, warns, _, _ = checker.check_sheet(ns.build(src + '## 何が起きるか\n' + fig, 'R'))
-        self.assertTrue(any('図が 2 枚' in w for w in warns), warns)
-        _, warns, _, _ = checker.check_sheet(ns.build(src + '## 何が起きるか\n' + fig + fig, 'R'))
-        self.assertFalse(any('優先の指摘が' in w for w in warns), warns)
+    def test_longer_report_passes_with_single_figure(self):
+        src = ('# 対応不要 | 公開前に中止できる\n```graph\n'
+               '確認 -> 公開\n確認 -> !中止 | エラー\n```\n'
+               '## 確認した範囲\n'
+               '対象は一般利用者が使う公開画面と、管理者が同じページを公開するときの画面。どちらも確認結果が出るまで次の操作を待つ。\n\n'
+               '一般利用者は自分が作成したページを確認した。管理者は別の利用者が作成したページも確認し、公開履歴と画面の表示を照合した。\n\n'
+               '確認に成功すると、確認時の内容で公開される。別のタブから下書きを更新した場合は、最初の画面を開き直してから操作をやり直す。\n\n'
+               '確認に失敗すると、公開済みの内容は切り替わらない。元の下書きも残るので、利用者は失敗の理由を確認して入力を編集できる。\n\n'
+               '同じ入力で操作を繰り返した場合も、中止した回は公開履歴に追加されない。一度公開したページは、取り下げるまで閲覧できる。\n\n'
+               '確認に時間がかかった場合の検証では、画面を離れた後に公開されていないかを、別の利用者の画面と公開履歴の両方で確かめた。\n\n'
+               'スマートフォンでは表示の折り返しを確認した。長いタイトルで中止した場合も、理由の表示と編集へ戻る操作が同時に見える。\n')
+        page = ns.build(src, 'R')
+        body = page.split('<main>', 1)[1].split('</main>', 1)[0]
+        self.assertGreater(checker.prose_length(body)[0], 400)
+        self.assertEqual(page.count('<svg'), 1)
+        self.assertEqual(checker.check_sheet(page)[:2], ([], []))
 
 
 if __name__ == '__main__':

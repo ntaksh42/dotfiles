@@ -685,7 +685,8 @@ def compare(code: str) -> str:
     check_red(sum(r[3] for r in rows))
     changed = [r for r in rows if r[2]]
     lone = len(changed) == 1 and not changed[0][3]
-    width, label_w, mid = FIG_W, 130, 44
+    # 390px 幅のシートでも、修正前と修正後が同じ画面に入る幅に収める。
+    width, label_w, mid = min(FIG_W, 448), 96, 32
     col = (width - 2 * PAD - label_w - mid) / 2
     left, right = PAD + label_w, PAD + label_w + col + mid
     body, y = [], PAD

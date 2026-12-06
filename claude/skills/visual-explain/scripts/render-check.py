@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 PHONE = (500, 900)   # ヘッドレスの Edge / Chrome は窓幅を 500px 未満にできない (それより狭いと撮った画面と配置の幅がずれる)
@@ -69,6 +70,22 @@ def measured(out: bytes):
         return None
 
 
+def remove_profiles(path):
+    # Edge の子プロセスが、起動元の終了後もしばらくプロファイルを開いている。
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            shutil.rmtree(path)
+            return
+        except OSError as exc:
+            if isinstance(exc, FileNotFoundError) and not Path(path).exists():
+                return
+            # 子プロセスがファイルを更新している間は、削除中にファイルが増減することもある。
+            if getattr(exc, 'winerror', None) not in (2, 3, 32, 33, 145) or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.1)
+
+
 def check(path):
     """(警告の一覧, スクリーンショットの一覧, 省いた理由) を返す。省いたときは理由だけが入る。"""
     if os.environ.get('VISUAL_EXPLAIN_RENDER') == 'off':
@@ -81,7 +98,8 @@ def check(path):
     shots = [shot_dir() / f'{path.stem}.{name}.png' for name in ('desktop', 'phone')]
     for s in shots:
         s.unlink(missing_ok=True)   # 前回の写真を今回のものと取り違えない
-    with tempfile.TemporaryDirectory(prefix='ve-render-') as tmp:
+    tmp = tempfile.mkdtemp(prefix='ve-render-')
+    try:
         # 4 回の起動は並べて走らせる (別々のプロファイルが要る)。dump-dom は読み込み後のスクリプトを待たせる
         procs = [
             launch(browser, PHONE, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/a'),
@@ -95,6 +113,7 @@ def check(path):
                 outs.append(p.communicate(timeout=TIMEOUT)[0])
             except subprocess.TimeoutExpired:
                 p.kill()
+                p.wait()
                 outs.append(b'')
         data = measured(outs[0])
         if data is None:
@@ -104,9 +123,12 @@ def check(path):
                 data = measured(p.communicate(timeout=TIMEOUT)[0])
             except subprocess.TimeoutExpired:
                 p.kill()
+                p.wait()
         wide = measured(outs[3])
+    finally:
+        remove_profiles(tmp)
     if data is None:
-        return [], [], 'ブラウザから測定結果を受け取れなかった (雛形が古いシートか、描画の時間切れ)'
+        return [], [], 'ブラウザから測定結果を受け取れなかった'
     warns = [f'描画: 図 {b["fig"]} の「{b["text"]}」が箱から {b["over"]}px はみ出す — 箱の言葉を短くする'
              for b in data.get('boxes', [])]
     for s in data.get('scales', []):

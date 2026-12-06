@@ -36,7 +36,13 @@ class FiguresTest(unittest.TestCase):
         for kind, code in samples.items():
             width = float(re.search(r'viewBox="0 0 ([\d.]+)', fig.RENDER[kind](code)).group(1))
             self.assertLessEqual(width, fig.FIG_W, kind)
-        self.assertIn(f'min-width:{fig.FIG_W * fig.MIN_SCALE:.0f}px', fig.compare('a | x -> y'))
+
+    def test_compare_fits_a_narrow_report(self):
+        output = fig.compare('利用者への結果 | 例外で終了 -> !リンクと未検証を表示')
+        width = int(re.search(r'viewBox="0 0 (\d+)', output).group(1))
+        minimum = int(re.search(r'min-width:(\d+)px', output).group(1))
+        self.assertEqual(minimum, round(width * fig.MIN_SCALE))
+        self.assertLessEqual(minimum, 390 - 2 * 14)  # シートの左右に 14px ずつ余白がある
 
     def test_compare_reads_pipe_as_before_after(self):
         compare = fig.compare('条件 | 何でも | !同じ要素だけ\nid | 新しい id | 渡した id')
