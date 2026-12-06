@@ -9,12 +9,15 @@ Visual Studio のショートカットに寄せた VSCode 設定一式。`.NET` 
 | `settings.json` | ユーザー設定。`%APPDATA%\Code\User\settings.json` へ配置 |
 | `keybindings.json` | Visual Studio キーマップの差分補完。`%APPDATA%\Code\User\keybindings.json` へ配置 |
 | `extensions.txt` | 拡張機能リスト（1 行 1 ID、`#` はコメント） |
+| `extensions.csharp.txt` | C# 開発の拡張機能リスト。`Install-DevTools` が未導入のものを入れる |
 
 ## セットアップ
 
 `settings.json` と `keybindings.json` は `Install-DevTools` が配置します（既存ファイルが
 異なる場合は差分を表示して上書きを確認し、`.backup.<日時>` を残します）。配置後は VSCode を
-再起動してください。拡張機能は `extensions.txt` を見て `code --install-extension <ID>` で入れます。
+再起動してください。C# の拡張機能は `Install-DevTools` が `tools/Install-VSCodeExtensions.ps1` で入れます
+（一覧を変えると次回の `Install-DevTools` で入れ直し、一覧にない拡張機能は消しません）。
+そのほかの拡張機能は `extensions.txt` を見て `code --install-extension <ID>` で入れます。
 
 ## キーマップの方針
 
@@ -89,6 +92,8 @@ Visual Studio でも `Ctrl+R` 単独は使わないので chord はそのまま�
 
 ## 主要な設定
 
+- **レイアウト** … アクティビティバー・サイドバー・パネルの位置を `settings.json` で揃える。
+  ビューのドラッグによる移動やパネルの幅・高さは `state.vscdb` に保存されるため、このリポジトリでは揃えない
 - **保存時フォーマット + import 整理** … `editor.formatOnSave`, `codeActionsOnSave`
 - **`bin` / `obj` / `.vs` を除外** … エクスプローラーと検索の両方（.NET 向け）
 - **C# は C# Dev Kit（Roslyn）を使用** … `dotnet.server.useOmnisharp: false`

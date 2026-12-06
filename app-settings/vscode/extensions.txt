@@ -10,18 +10,14 @@ editorconfig.editorconfig
 
 # --- Git ---------------------------------------------------------------
 eamodio.gitlens
-donjayamanne.githistory
+github.vscode-pull-request-github
 
 # --- AI ----------------------------------------------------------------
 anthropic.claude-code
 openai.chatgpt
 
 # --- .NET / C# ---------------------------------------------------------
-ms-dotnettools.csharp
-ms-dotnettools.csdevkit
-ms-dotnettools.vscode-dotnet-runtime
-ms-dotnettools.vscodeintellicode-csharp
-formulahendry.dotnet-test-explorer
+# extensions.csharp.txt に移した。Install-DevTools が自動で入れる。
 
 # --- C / C++ -------------------------------------------------------------
 # ビルドはしないため、コンパイル/実行/CMakeビルド/デバッガ系は除外し

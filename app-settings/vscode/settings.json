@@ -1,6 +1,9 @@
 {
   "workbench.colorTheme": "One Dark Pro",
   "workbench.activityBar.compact": true,
+  "workbench.activityBar.location": "default",
+  "workbench.sideBar.location": "left",
+  "workbench.panel.defaultLocation": "bottom",
   "workbench.panel.showLabels": false,
   "workbench.editor.highlightModifiedTabs": true,
   "workbench.editor.enablePreview": false,
