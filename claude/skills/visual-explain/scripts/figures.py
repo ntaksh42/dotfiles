@@ -730,6 +730,9 @@ def stats(code: str) -> str:
         key, value = key_name(value)
         if not sep or not value or not label.strip():
             raise ValueError(f'stats の行は「値 | ラベル」の形で書く: {line}')
+        if not re.search(r'\d', value) and re.search(r'\d', label):   # bars の「ラベル | 値」と取り違えた
+            raise ValueError(f'stats の値に数が無く、ラベルに数がある: {line} — '
+                             f'「{"!" if key else ""}{label.strip()} | {value}」のように値を左に書く')
         before, arrow, after = unify_arrows(value).partition('->')
         tiles.append((key, before.strip() if arrow else '', (after if arrow else before).strip(), label.strip()))
     if not tiles or len(tiles) > 4:

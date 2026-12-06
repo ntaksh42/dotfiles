@@ -73,6 +73,10 @@ class FiguresTest(unittest.TestCase):
             x, w = (float(v) for v in re.search(r'<rect x="([^"]+)" y="[^"]+" width="([^"]+)"', svg).groups())
             self.assertAlmostEqual(x + w / 2, fig.FIG_W / 2, delta=2)
 
+    def test_stats_rejects_swapped_value_and_label(self):
+        with self.assertRaisesRegex(ValueError, '「!\\$3 \\| 出力単価」'):
+            fig.stats('!出力単価 | $3')
+
     def test_grid_does_not_repeat_mark(self):
         self.assertNotIn('✓ ✓', fig.grid('a | ✓ 済\nb | 済'))
 
