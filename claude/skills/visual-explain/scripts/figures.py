@@ -655,6 +655,8 @@ def compare(code: str) -> str:
         if not sep or not name.strip() or not value.strip():
             raise ValueError(f'compare の行は「観点 | 前 -> 後」の形で書く: {line}')
         before, arrow, after = value.partition('->')
+        if not arrow:   # 「観点 | 前 | 後」と表のように書いた行も前後として読む (読まないと「|」が文字のまま残る)
+            before, arrow, after = value.partition('|')
         key, after = key_name(after) if arrow else (False, '')
         if arrow and not (before.strip() and after):
             raise ValueError(f'compare の前か後が空: {line} — 無いものは「なし」と書く')

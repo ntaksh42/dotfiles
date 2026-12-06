@@ -38,6 +38,12 @@ class FiguresTest(unittest.TestCase):
             self.assertLessEqual(width, fig.FIG_W, kind)
         self.assertIn(f'min-width:{fig.FIG_W * fig.MIN_SCALE:.0f}px', fig.compare('a | x -> y'))
 
+    def test_compare_reads_pipe_as_before_after(self):
+        compare = fig.compare('条件 | 何でも | !同じ要素だけ\nid | 新しい id | 渡した id')
+        self.assertNotIn('|', re.sub(r'<[^>]+>', '', compare))
+        self.assertNotIn('変化なし', compare)
+        self.assertIn('class="key"', compare.replace('class="changed"', 'class="key"'))
+
     def test_long_flow_folds(self):
         rows = set(re.findall(r'<rect x="[^"]+" y="([^"]+)"', fig.flow('a -> b -> c -> d -> e')))
         self.assertEqual(len(rows), 2)
