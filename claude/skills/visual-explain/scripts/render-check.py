@@ -6,6 +6,7 @@
 new-sheet.py が生成のたびに呼ぶ (--no-render か環境変数 VISUAL_EXPLAIN_RENDER=off で省く)。単体でも動く。
   - 図の文字が箱からはみ出していないか (狭い幅で描画し、SVG の text と、それを囲む最小の rect を比べる)
   - 狭い幅 (500px) でページが横にはみ出していないか
+  - 狭い幅で図が limits.json の min_scale より縮み、文字が読めない大きさになっていないか
   - 冒頭の図が PC 幅 (1280x900) の最初の画面に収まるか
   - 最初の画面のスクリーンショットを PC 幅と狭い幅で撮る (はみ出しが出たときに Read で見る)
 測るのは雛形 (templates/sheet.html) の中のスクリプトで、URL に #render-check が付いたときだけ動く。
@@ -25,6 +26,8 @@ from pathlib import Path
 PHONE = (500, 900)   # ヘッドレスの Edge / Chrome は窓幅を 500px 未満にできない (それより狭いと撮った画面と配置の幅がずれる)
 DESKTOP = (1280, 900)
 TIMEOUT = 30
+_FIGURE = json.loads((Path(__file__).resolve().parent.parent / 'limits.json').read_text(encoding='utf-8'))['figure']
+FIG_W, MIN_SCALE = _FIGURE['width'], _FIGURE['min_scale']
 CANDIDATES = [
     r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
     r'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
@@ -106,6 +109,10 @@ def check(path):
         return [], [], 'ブラウザから測定結果を受け取れなかった (雛形が古いシートか、描画の時間切れ)'
     warns = [f'描画: 図 {b["fig"]} の「{b["text"]}」が箱から {b["over"]}px はみ出す — 箱の言葉を短くする'
              for b in data.get('boxes', [])]
+    for s in data.get('scales', []):
+        if s['scale'] < MIN_SCALE - 0.01:
+            warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px で図 {s["fig"]} が {s["scale"]:.0%} に縮み、文字が'
+                         f' {14 * s["scale"]:.0f}px になる — 図を {FIG_W}px 以内で描く (横に並ぶ箱を減らすか縦に積む)')
     if data.get('pageOverflow'):
         warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px でページが横に {data["pageOverflow"]}px はみ出す — 長いコードや表を確かめる')
     if wide and wide.get('firstFigureBottom', 0) > wide.get('height', DESKTOP[1]):
