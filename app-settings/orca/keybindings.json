@@ -6,31 +6,31 @@
     "linux": {},
     "win32": {
       "app.settings": [
-        "Mod+Comma"
+        "Ctrl+Comma"
       ],
       "dashboard.toggle": [
-        "Mod+Shift+A"
+        "Ctrl+Shift+A"
       ],
       "terminal.splitDown": [
         "Alt+Shift+Equal"
       ],
       "worktree.palette": [
-        "Mod+K"
+        "Ctrl+K"
       ],
       "terminal.splitRight": [
         "Alt+Shift+Plus"
       ],
       "tab.newBrowser": [
-        "Mod+Alt+B"
+        "Ctrl+Alt+B"
       ],
       "tab.newAgent.claude": [
-        "Mod+Alt+C"
+        "Ctrl+Alt+C"
       ],
       "tab.newAgent.codex": [
-        "Mod+Alt+X"
+        "Ctrl+Alt+X"
       ],
       "sidebar.sourceControl.toggle": [
-        "Mod+Alt+G"
+        "Ctrl+Alt+G"
       ]
     }
   },
