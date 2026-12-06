@@ -1,0 +1,7 @@
+# C# 開発で入れる VSCode 拡張機能。Install-DevTools（tools/Install-VSCodeExtensions.ps1）が未導入のものを入れる。
+# 1 行 1 拡張 ID。# 始まりはコメント、空行は無視。
+# IntelliCode for C# Dev Kit は 2025 年 12 月に廃止され、テスト一覧は C# Dev Kit の Test Explorer で足りるため入れない。
+
+ms-dotnettools.csdevkit
+ms-dotnettools.csharp
+ms-dotnettools.vscode-dotnet-runtime
