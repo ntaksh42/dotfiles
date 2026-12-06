@@ -178,10 +178,15 @@ def key_name(s: str):
 FOLD = 4   # flow の 1 段に並べる箱の上限。超えたら 2 段に折り返す
 
 
+def unify_arrows(s: str) -> str:
+    """→ で書いた矢印も -> として読む (読まないと矢印ごと 1 つの箱の文字になる)。"""
+    return s.replace('→', '->')
+
+
 def flow(code: str) -> str:
     caption, lines = split_caption(code)
     rows = []
-    for line in lines:
+    for line in map(unify_arrows, lines):
         m = re.match(r'^([^:：]{1,16})[:：]\s*(.*)$', line)
         label, rest = (m.group(1).strip(), m.group(2)) if m and '->' not in m.group(1) else ('', line)
         boxes = [key_name(b) for b in rest.split('->') if b.strip()]
@@ -201,7 +206,9 @@ def flow(code: str) -> str:
     label_w = min(label_w + 20, 140) if label_w else 0
     # FIG_W に収まるよう、箱が多いほど矢印の間を詰める。箱の幅は 96 を下限にし、収まらなければ図を広げる
     gap = (44 if n <= 3 else 32) if n > 1 else 0
-    width = min(FIG_W, max(380, n * 165))
+    # 文字の長い箱は 2 行に収まる幅まで広げる (細いまま折り返すと縦に長くなる)
+    want = min(220, max(text_w(name) for _, b in rows for _, name in b) / 2 + 24)
+    width = min(FIG_W, max(380, n * 165, round(2 * PAD + label_w + n * want + gap * (n - 1))))
     bw = max(96, (width - 2 * PAD - label_w - gap * (n - 1)) / n)
     width = max(width, round(2 * PAD + label_w + n * bw + gap * (n - 1)))
     body, y = [], PAD
@@ -298,6 +305,9 @@ def sequence(code: str) -> str:
 
     # 4 主体からは FIG_W を等分する。1 列が 100 を切る 7 主体以上だけ横に広げる (枠の中でスクロールする)
     width = 360 if len(actors) == 2 else 480 if len(actors) == 3 else max(FIG_W, 100 * len(actors))
+    if len(actors) <= 3:   # 隣の主体への矢印の言葉が 2 行に収まるまで列を広げる (細いまま折り返すと縦に長くなる)
+        longest = max((text_w(part.strip()) for line in lines for part in line.split('|')[1:]), default=0)
+        width = round(min(FIG_W, max(width, (longest / 2 + 40) * len(actors))))
     lane = width / len(actors)
     positions = {name: (i + 0.5) * lane for i, name in enumerate(actors)}
     heading = wrap(caption, width - 2 * PAD, split_long=True) if caption else []
@@ -308,7 +318,7 @@ def sequence(code: str) -> str:
     y = header_bottom + 10
     arrows, buttons, descriptions = [], [], []
     for i, line in enumerate(lines, 1):
-        key, rest = key_name(line)
+        key, rest = key_name(unify_arrows(line))
         route, _, content = rest.partition('|')
         label, _, annotation = (part.strip() for part in content.partition('|'))
         edge = re.fullmatch(r'(.+?)\s*(->|-x)\s*(.+)', route)
@@ -381,7 +391,7 @@ def graph(code: str) -> str:
         nodes[name] = nodes.get(name, False) or key
         return name
 
-    for line in lines:
+    for line in map(unify_arrows, lines):
         route, _, label = line.partition('|')
         names = [node(part) for part in route.split('->')]
         if len(names) < 2:
@@ -426,8 +436,8 @@ def graph(code: str) -> str:
             return sum(found) / len(found) if found else 0
         layers[r].sort(key=center)
 
-    # 枝分かれの無い短い流れは横に並べる (FIG_W を超えるなら chain が 2 段に折り返す)
-    if len(nodes) <= 4 and len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in edges):
+    # 枝分かれの無い流れは横に並べる (FIG_W を超えるなら chain が段を折り返す)
+    if len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in edges):
         return chain([layer[0] for layer in layers], nodes, edges, caption)
     width = max(380, max(map(len, layers)) * 150 + 2 * PAD)   # 横に 4 つ並んでも FIG_W に収める
     body, y = [], PAD
@@ -475,16 +485,19 @@ def chain_gap(edges):
     return 96 if any(label for _, _, label, _ in edges) else 36
 
 
-def chain_width(n, edges):
-    return max(380, n * CHAIN_BW + (n - 1) * chain_gap(edges) + 2 * PAD)
+def chain_width(n, edges, bw=CHAIN_BW):
+    return max(380, n * bw + (n - 1) * chain_gap(edges) + 2 * PAD)
 
 
 def chain(order, nodes, edges, caption):
     """graph のうち一直線のものを横に並べる。矢印の言葉は矢印の上に置く。
     横一列で FIG_W を超えるなら 2 段に折り返し、段をまたぐ矢印の言葉は折り返しの横線に置く。"""
-    gap, bw = chain_gap(edges), CHAIN_BW
-    per = len(order) if chain_width(len(order), edges) <= FIG_W else -(-len(order) // 2)
-    width = chain_width(per, edges)
+    gap = chain_gap(edges)
+    # 文字の長い箱は 2 行に収まる幅まで広げる。1 段に収まる数ずつ折り返し、段の箱の数はそろえる
+    bw = round(min(200, max(CHAIN_BW, max(text_w(n) for n in order) / 2 + 24)))
+    most = max(1, int((FIG_W - 2 * PAD + gap) // (bw + gap)))
+    per = -(-len(order) // -(-len(order) // most))
+    width = chain_width(per, edges, bw)
     left = (width - per * bw - (per - 1) * gap) / 2
     body, y = [], PAD
     if caption:
@@ -577,7 +590,8 @@ def nest(code: str) -> str:
                     groups.append((not c[2], [c]))
             leaf_cols = max((len(g) for leaf, g in groups if leaf), default=1)
             for leaf, group in groups:
-                cols = max(leaf_cols, 2) if leaf else 1   # 葉の幅は図の中でそろえる
+                # 葉の幅は図の中でそろえる。子が葉だけなら、その数で幅を分ける
+                cols = (leaf_cols if len(groups) == 1 else max(leaf_cols, 2)) if leaf else 1
                 cw = (w - 24 - 10 * (cols - 1)) / cols
                 row = [draw(c, x + 12 + j * (cw + 10), cy, cw) for j, c in enumerate(group)]
                 parts += [r[0] for r in row]
@@ -614,7 +628,7 @@ def grid(code: str) -> str:
         key, name = key_name(name)
         if not sep or not name or not state.strip():
             raise ValueError(f'grid の行は「名前 | 状態」の形で書く: {line}')
-        cells.append((key, name, state.strip()))
+        cells.append((key, name, re.sub(r'^[✓✗○−]\s*', '', state.strip())))   # 印は状態の語から付ける
     if not cells:
         raise ValueError('grid の図に升が無い — 「名前 | 状態」を 1 行 1 升で書く')
     check_red(sum(c[0] for c in cells))
@@ -632,8 +646,9 @@ def grid(code: str) -> str:
             cls, mark = status_of(s)
             row.append((k, cls, wrap(n, cw - 16, split_long=True), wrap(f'{mark} {s}'.strip(), cw - 16, split_long=True)))
         h = max(len(n) + len(s) for _, _, n, s in row) * LINE_H + 24
+        left = PAD + (cw + 10) / 2 * (cols - len(cells)) if len(cells) < cols else PAD   # 1 升だけなら中央に置く
         for j, (key, cls, name, state) in enumerate(row):
-            x = PAD + j * (cw + 10)
+            x = left + j * (cw + 10)
             top = y + 12
             box = (f'<rect x="{x:.0f}" y="{y:.0f}" width="{cw:.0f}" height="{h:.0f}" rx="8"/>'
                    + text_el(x + cw / 2, top + len(name) * LINE_H / 2, name)
@@ -654,12 +669,14 @@ def compare(code: str) -> str:
         name, sep, value = line.partition('|')
         if not sep or not name.strip() or not value.strip():
             raise ValueError(f'compare の行は「観点 | 前 -> 後」の形で書く: {line}')
-        before, arrow, after = value.partition('->')
+        before, arrow, after = unify_arrows(value).partition('->')
         if not arrow:   # 「観点 | 前 | 後」と表のように書いた行も前後として読む (読まないと「|」が文字のまま残る)
             before, arrow, after = value.partition('|')
         key, after = key_name(after) if arrow else (False, '')
         if arrow and not (before.strip() and after):
             raise ValueError(f'compare の前か後が空: {line} — 無いものは「なし」と書く')
+        if '->' in after or '|' in after:
+            raise ValueError(f'compare の行に値が 3 つ以上ある: {line} — 「観点 | 前 -> 後」の 2 つにし、途中の段階は flow で描く')
         rows.append((name.strip(), before.strip(), after, key))
     if not rows:
         raise ValueError('compare の図に行が無い')
@@ -712,7 +729,7 @@ def stats(code: str) -> str:
         key, value = key_name(value)
         if not sep or not value or not label.strip():
             raise ValueError(f'stats の行は「値 | ラベル」の形で書く: {line}')
-        before, arrow, after = value.partition('->')
+        before, arrow, after = unify_arrows(value).partition('->')
         tiles.append((key, before.strip() if arrow else '', (after if arrow else before).strip(), label.strip()))
     if not tiles or len(tiles) > 4:
         raise ValueError('stats のタイルは 1〜4 枚')
@@ -726,8 +743,9 @@ def stats(code: str) -> str:
         y += 18 + LINE_H * len(caption_lines)
     labels = [wrap(t[3], tw - 16, split_long=True) for t in tiles]
     h = 82 + max(map(len, labels)) * LINE_H
+    left = PAD + (width - 2 * PAD - len(tiles) * tw - 10 * (len(tiles) - 1)) / 2   # 1 枚だけなら中央に置く
     for i, ((key, before, value, _), label) in enumerate(zip(tiles, labels)):
-        x = PAD + i * (tw + 10)
+        x = left + i * (tw + 10)
         cx = x + tw / 2
         inner = f'<rect x="{x:.0f}" y="{y:.0f}" width="{tw:.0f}" height="{h:.0f}" rx="8"/>'
         if before:
