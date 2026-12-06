@@ -77,7 +77,7 @@ class SheetWithUnavailableBrowserTest(unittest.TestCase):
                      'VISUAL_EXPLAIN_BROWSER': str(browser)},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(out.as_uri(), result.stdout)
+            self.assertIn(out.resolve().as_uri(), result.stdout)
             self.assertIn('見た目は未検証', result.stdout)
             self.assertNotIn('OK  不備なし', result.stdout)
             self.assertTrue(out.is_file())
