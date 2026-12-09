@@ -130,7 +130,7 @@
   "skillListingBudgetFraction": 0.03,
   "skillOverrides": {
     "harness": "name-only",
-    "agent-desktop": "on",
+    "desktop-operation": "on",
     "anthropic-skills:algorithmic-art": "user-invocable-only",
     "anthropic-skills:theme-factory": "user-invocable-only",
     "anthropic-skills:import-memory": "user-invocable-only",

@@ -11,7 +11,7 @@ function Install-PythonIfMissing {
     return $false
 }
 
-# windows-operation-cli は実行ファイルに版情報がないため、導入時のタグと
+# desktop-operation は実行ファイルから版を読めないため、導入時のタグと
 # 実行ファイルのハッシュを記録して次回の比較に使う。
 function Get-DevToolVersionMarkerPath {
     param([Parameter(Mandatory)]$Tool)
@@ -74,7 +74,7 @@ function Read-DevToolLocalText {
     return [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
 }
 
-# 導入済みバージョン。版情報がない windows-operation-cli のみマーカーを使う。
+# 導入済みバージョン。版を読めない desktop-operation のみマーカーを使う。
 function Get-DevToolInstalledVersion {
     param([Parameter(Mandatory)]$Tool)
     if ($Tool.VersionSource -eq 'product') {
@@ -482,13 +482,15 @@ function Disable-CodexStatusline {
     Write-Host "Codex statusline を無効化しました: $wrapper.disabled" -ForegroundColor Yellow
 }
 
-# 廃止した Windows-Operation-Cli（agent-desktop に置き換え）の MCP 登録・本体・版マーカー・
-# スキルを外す。無ければ何もしない。起動中は本体を消せないので本体だけ見送る。
+# 廃止した Windows-Operation-Cli の MCP 登録・本体・版マーカー・スキルと、agent-desktop の
+# npm パッケージ・スキルを外す（どちらも desktop-operation に置き換え）。無ければ何もしない。
+# 起動中は本体を消せないので Windows-Operation-Cli の本体だけ見送る。
 function Remove-RetiredDevTools {
     param(
         [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\windows-operation-cli'),
         [string]$MarkerPath = (Join-Path $env:LOCALAPPDATA 'dotfiles\devtools\Windows-Operation-Cli.version'),
-        [string]$SkillDir = (Join-Path $env:USERPROFILE '.claude\skills\windows-operation-cli')
+        [string]$SkillDir = (Join-Path $env:USERPROFILE '.claude\skills\windows-operation-cli'),
+        [string]$AgentDesktopSkillDir = (Join-Path $env:USERPROFILE '.claude\skills\agent-desktop')
     )
 
     $ErrorActionPreference = 'Stop'
@@ -514,24 +516,16 @@ function Remove-RetiredDevTools {
         Remove-Item -LiteralPath $SkillDir -Recurse -Force
         Write-Host "Windows-Operation-Cli のスキルを削除しました: $SkillDir" -ForegroundColor Yellow
     }
-}
-
-# agent-desktop のスキルは CLI に内蔵されている（版と常に一致する）ので、それを
-# スキル ディレクトリへ書き出す。CLI が無ければ何もしない。
-function Sync-AgentDesktopSkill {
-    param([string]$SkillsDir = (Join-Path $env:USERPROFILE '.claude\skills'))
-
-    $ErrorActionPreference = 'Stop'
-    if (-not (Test-Cmd agent-desktop)) { return }
-    $json = agent-desktop skills get desktop
-    Assert-NativeCommandSucceeded 'agent-desktop skills get desktop'
-    $content = ($json | ConvertFrom-Json).data.content
-    if (-not $content) { throw 'agent-desktop returned an empty skill.' }
-    $path = Join-Path $SkillsDir 'agent-desktop\SKILL.md'
-    if ((Test-Path -LiteralPath $path) -and (Test-DevToolTextEqual (Read-DevToolLocalText $path) $content)) { return }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
-    Set-Content -LiteralPath $path -Value $content -NoNewline -Encoding UTF8
-    Write-Host "agent-desktop のスキルを配置しました: $path" -ForegroundColor Gray
+    if ((Test-Cmd agent-desktop) -and (Test-Cmd npm)) {
+        npm uninstall -g agent-desktop
+        Assert-NativeCommandSucceeded 'npm uninstall -g agent-desktop'
+        $script:_cmdCache.Remove('agent-desktop')
+        Write-Host 'agent-desktop をアンインストールしました。' -ForegroundColor Yellow
+    }
+    if (Test-Path -LiteralPath $AgentDesktopSkillDir) {
+        Remove-Item -LiteralPath $AgentDesktopSkillDir -Recurse -Force
+        Write-Host "agent-desktop のスキルを削除しました: $AgentDesktopSkillDir" -ForegroundColor Yellow
+    }
 }
 
 # Install missing catalog tools. Script-backed tools compare installed versions or
@@ -632,8 +626,6 @@ function Install-DevTools {
     if ($pending.Count -eq 0) {
         try { Sync-DevToolSkills }
         catch { Write-Warning "Sync-DevToolSkills failed: $($_.Exception.Message)" }
-        try { Sync-AgentDesktopSkill }
-        catch { Write-Warning "Sync-AgentDesktopSkill failed: $($_.Exception.Message)" }
         if ($results.Count -gt 0) {
             Write-Host "`nInstall summary:" -ForegroundColor Cyan
             $results | Format-Table -AutoSize
@@ -776,10 +768,10 @@ function Install-DevTools {
                         # positionally, so switches never bind by name.
                         if ($t.Args) {
                             $installerArgs = $t.Args.Clone()
-                            if ($t.Name -eq 'Windows-Operation-Cli') {
+                            if ($t.Name -eq 'desktop-operation') {
                                 $releaseTag = $latestVersions[$t.Name]
                                 if (-not $releaseTag) { $releaseTag = Get-DevToolLatestVersion $t }
-                                if (-not $releaseTag) { throw 'Windows-Operation-Cli release could not be checked.' }
+                                if (-not $releaseTag) { throw 'desktop-operation release could not be checked.' }
                                 $latestVersions[$t.Name] = $releaseTag
                                 $installerArgs.Version = $releaseTag
                             }
@@ -882,8 +874,6 @@ function Install-DevTools {
 
     try { refreshenv }
     catch { Write-Warning "refreshenv failed: $($_.Exception.Message)" }
-    try { Sync-AgentDesktopSkill }
-    catch { Write-Warning "Sync-AgentDesktopSkill failed: $($_.Exception.Message)" }
     # 別ウィンドウの winget で更新するので、このセッションが閉じられても他の処理は終わっている。
     foreach ($t in $selfUpdates) {
         $result = 'STARTED'

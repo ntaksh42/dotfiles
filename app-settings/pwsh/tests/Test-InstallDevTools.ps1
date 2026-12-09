@@ -143,10 +143,6 @@ if ($h.Throw) { throw $h.Throw }
         $script:retiredCount++
         if ($script:failIds.ContainsKey('Remove-RetiredDevTools')) { throw 'mcp remove failed' }
     }
-    function Sync-AgentDesktopSkill {
-        $script:agentSkillCount++; Add-Event 'agent-skill'
-        if ($script:failIds.ContainsKey('Sync-AgentDesktopSkill')) { throw 'skill write failed' }
-    }
     function npm {
         $line = 'npm ' + ($args -join ' ')
         $script:npmCalls.Add($line); Add-Event $line
@@ -224,7 +220,6 @@ if ($h.Throw) { throw $h.Throw }
         $script:syncCount = 0
         $script:codexCount = 0
         $script:retiredCount = 0
-        $script:agentSkillCount = 0
         $script:summary = @()
         $script:log = ''
         $global:LASTEXITCODE = 0
@@ -343,7 +338,7 @@ if ($h.Throw) { throw $h.Throw }
         $script:DevTools = @((New-Tool 'A' 'winget'), (New-Tool 'B' 'winget'))
         Invoke-Install -Yes
         $e = @($script:events)
-        $e[0] -ceq 'sync' -and $e[-2] -ceq 'refreshenv' -and $e[-1] -ceq 'agent-skill' -and $script:refreshCount -eq 1 -and $script:syncCount -eq 1
+        $e[0] -ceq 'sync' -and $e[-1] -ceq 'refreshenv' -and $script:refreshCount -eq 1 -and $script:syncCount -eq 1
     }
     Test-Case 'Tools are installed in catalog order and each is announced' {
         Reset-Fake
@@ -424,13 +419,12 @@ if ($h.Throw) { throw $h.Throw }
         Invoke-Install -Yes
         $first -and $script:retiredCount -eq 1 -and $script:log.Contains('Remove-RetiredDevTools failed: mcp remove failed')
     }
-    Test-Case 'npm: installs globally, then writes the agent skill after the install' {
+    Test-Case 'npm: installs the package globally' {
         Reset-Fake
         Set-Present 'npm'
         $script:DevTools = @((New-Tool 'AD' 'npm' @{ Cmd = 'ad'; RequiredCommand = 'npm' }))
         Invoke-Install -Yes
-        (Get-Row 'AD').Result -ceq 'OK' -and (Get-Calls $script:npmCalls) -ceq 'npm install -g id.AD' -and
-        $script:events.IndexOf('npm install -g id.AD') -lt $script:events.IndexOf('agent-skill') -and $script:agentSkillCount -eq 1
+        (Get-Row 'AD').Result -ceq 'OK' -and (Get-Calls $script:npmCalls) -ceq 'npm install -g id.AD'
     }
     Test-Case 'npm: a missing npm skips the install without running anything' {
         Reset-Fake
@@ -467,12 +461,6 @@ if ($h.Throw) { throw $h.Throw }
         $script:npmOutdated = '{"error":{"code":"ENOTFOUND"}}'
         Invoke-Install -Yes
         (Get-Row 'AD').Action -ceq 'Checking' -and -not $script:npmCalls.Contains('npm install -g id.AD')
-    }
-    Test-Case 'Agent skill is synced when everything is installed, and its failure only warns' {
-        Reset-Fake
-        $script:failIds['Sync-AgentDesktopSkill'] = 1
-        Invoke-Install -Yes
-        $script:agentSkillCount -eq 1 -and $script:log.Contains('Sync-AgentDesktopSkill failed: skill write failed')
     }
     Test-Case 'Environment refresh failure does not hide the install summary' {
         Reset-Fake
@@ -935,30 +923,30 @@ if ($h.Throw) { throw $h.Throw }
         (Get-Row 'Mcp').Result -ceq 'OK'
     }
 
-    # --- Windows-Operation-Cli: release tag handed to the installer -----------------------
-    Test-Case 'Windows-Operation-Cli fresh install passes the latest release tag as -Version, keeping its other Args' {
+    # --- desktop-operation: release tag handed to the installer -----------------------
+    Test-Case 'desktop-operation fresh install passes the latest release tag as -Version, keeping its other Args' {
         Reset-Fake
         Set-Present 'claude'
-        $script:latest['Windows-Operation-Cli'] = 'v2.3.4'
-        $script:DevTools = @((New-ScriptTool 'Windows-Operation-Cli' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc' }))
+        $script:latest['desktop-operation'] = 'v2.3.4'
+        $script:DevTools = @((New-ScriptTool 'desktop-operation' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc' }))
         Invoke-Install -Yes
-        ($script:installerCalls -join '|') -ceq 'https://fake/Windows-Operation-Cli.ps1|FromRelease=True,Version=v2.3.4'
+        ($script:installerCalls -join '|') -ceq 'https://fake/desktop-operation.ps1|FromRelease=True,Version=v2.3.4'
     }
-    Test-Case 'Windows-Operation-Cli does not mutate the catalog Args hashtable' {
+    Test-Case 'desktop-operation does not mutate the catalog Args hashtable' {
         Reset-Fake
         Set-Present 'claude'
-        $script:latest['Windows-Operation-Cli'] = 'v2.3.4'
-        $script:DevTools = @((New-ScriptTool 'Windows-Operation-Cli' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc' }))
+        $script:latest['desktop-operation'] = 'v2.3.4'
+        $script:DevTools = @((New-ScriptTool 'desktop-operation' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc' }))
         Invoke-Install -Yes
         -not $script:DevTools[0].Args.ContainsKey('Version') -and $script:DevTools[0].Args.Count -eq 1
     }
-    Test-Case 'Windows-Operation-Cli: an unresolvable latest tag is FAILED and the installer is not executed' {
+    Test-Case 'desktop-operation: an unresolvable latest tag is FAILED and the installer is not executed' {
         Reset-Fake
         Set-Present 'claude'
-        $script:DevTools = @((New-ScriptTool 'Windows-Operation-Cli' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc' }))
+        $script:DevTools = @((New-ScriptTool 'desktop-operation' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc' }))
         Invoke-Install -Yes
-        (Get-Row 'Windows-Operation-Cli').Result -ceq 'FAILED' -and $script:installerCalls.Count -eq 0 -and
-        $script:log.Contains('Windows-Operation-Cli release could not be checked.')
+        (Get-Row 'desktop-operation').Result -ceq 'FAILED' -and $script:installerCalls.Count -eq 0 -and
+        $script:log.Contains('desktop-operation release could not be checked.')
     }
 
     # --- version marker ---------------------------------------------------------------------
@@ -1079,27 +1067,27 @@ if ($h.Throw) { throw $h.Throw }
         Invoke-Install -Yes
         $script:downloads.Count -eq 0 -and $script:log.Contains('WARNING: Rf: remote files could not be checked; skipping update.')
     }
-    Test-Case 'Update: Windows-Operation-Cli is not updated while its process is running' {
+    Test-Case 'Update: desktop-operation is not updated while its process is running' {
         Reset-Fake
         Set-Present 'claude'
-        $script:running = @('windows-operation-cli')
-        $script:installedNames = @('Windows-Operation-Cli'); $script:installedVersion['Windows-Operation-Cli'] = '1.0.0'
-        $script:latest['Windows-Operation-Cli'] = 'v2.0.0'
-        $script:DevTools = @((New-ScriptTool 'Windows-Operation-Cli' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc'; ProcessName = 'windows-operation-cli' }))
+        $script:running = @('desktop-operation')
+        $script:installedNames = @('desktop-operation'); $script:installedVersion['desktop-operation'] = '1.0.0'
+        $script:latest['desktop-operation'] = 'v2.0.0'
+        $script:DevTools = @((New-ScriptTool 'desktop-operation' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc'; ProcessName = 'desktop-operation' }))
         Invoke-Install -Yes
-        $script:downloads.Count -eq 0 -and $script:log.Contains('WARNING: Windows-Operation-Cli is running; close it before updating.')
+        $script:downloads.Count -eq 0 -and $script:log.Contains('WARNING: desktop-operation is running; close it before updating.')
     }
-    Test-Case 'Update: Windows-Operation-Cli is updated, with the new tag, when its process is not running' {
+    Test-Case 'Update: desktop-operation is updated, with the new tag, when its process is not running' {
         Reset-Fake
         Set-Present 'claude'
         $path = Join-Path $script:work 'bin\woc.exe'
-        $script:installerSpec['https://fake/Windows-Operation-Cli.ps1'] = @{ CreateFile = $path }
-        $script:installedNames = @('Windows-Operation-Cli'); $script:installedVersion['Windows-Operation-Cli'] = '1.0.0'
-        $script:latest['Windows-Operation-Cli'] = 'v2.0.0'
-        $script:DevTools = @((New-ScriptTool 'Windows-Operation-Cli' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc'; Path = $path }))
+        $script:installerSpec['https://fake/desktop-operation.ps1'] = @{ CreateFile = $path }
+        $script:installedNames = @('desktop-operation'); $script:installedVersion['desktop-operation'] = '1.0.0'
+        $script:latest['desktop-operation'] = 'v2.0.0'
+        $script:DevTools = @((New-ScriptTool 'desktop-operation' @{ Args = @{ FromRelease = $true }; RequiredCommand = 'claude'; Repo = 'o/woc'; Path = $path }))
         New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
         Invoke-Install -Yes
-        ($script:installerCalls -join '|') -ceq 'https://fake/Windows-Operation-Cli.ps1|FromRelease=True,Version=v2.0.0' -and
+        ($script:installerCalls -join '|') -ceq 'https://fake/desktop-operation.ps1|FromRelease=True,Version=v2.0.0' -and
         $script:latestCalls.Count -eq 1
     }
     Test-Case 'Update: a Repo tool is not version-checked when it is missing (it is simply installed)' {
@@ -1130,7 +1118,7 @@ if ($h.Throw) { throw $h.Throw }
         $script:wingetCalls.Count -eq 1 -and $script:wingetCalls[0].Contains('id.B') -and
         $script:started.Count -eq 1 -and
         $script:started[0] -ceq 'winget upgrade --id id.Pwsh --exact --source winget --accept-package-agreements --accept-source-agreements' -and
-        $e.IndexOf('start winget') -gt $e.IndexOf('agent-skill') -and
+        $e.IndexOf('start winget') -gt $e.IndexOf('refreshenv') -and
         (Get-Row 'Pwsh').Result -ceq 'STARTED'
     }
     Test-Case 'Update: a SelfUpdate tool that fails to start is reported as FAILED' {

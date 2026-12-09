@@ -77,7 +77,7 @@ try {
         $true
     }
     Test-Case 'The catalog includes entries for each active backend' {
-        @($knownBackends | Where-Object { $_ -ne 'pip' -and (Get-ToolsByBackend $_).Count -eq 0 }).Count -eq 0
+        @($knownBackends | Where-Object { $_ -notin 'pip', 'npm' -and (Get-ToolsByBackend $_).Count -eq 0 }).Count -eq 0
     }
     Test-Case 'Entries only use keys that their Backend consumes (catches typos)' {
         $bad = foreach ($t in $tools) {
@@ -1366,7 +1366,7 @@ try {
     }
 
     # =====================================================================================
-    # Remove-RetiredDevTools / Sync-AgentDesktopSkill / npm detection
+    # Remove-RetiredDevTools / npm detection
     # =====================================================================================
     Test-Case 'npm: installed exactly when the command is on PATH' {
         Set-CmdAvailable -Present agent-desktop
@@ -1381,6 +1381,7 @@ try {
             Install = Join-Path $base 'Programs\windows-operation-cli'
             Marker  = Join-Path $base 'dotfiles\devtools\Windows-Operation-Cli.version'
             Skill   = Join-Path $base 'skills\windows-operation-cli'
+            AgentSkill = Join-Path $base 'skills\agent-desktop'
         }
         New-Item -ItemType Directory -Force -Path $f.Install, (Split-Path $f.Marker), $f.Skill | Out-Null
         Set-Content -LiteralPath (Join-Path $f.Install 'windows-operation-cli.exe') -Value 'exe'
@@ -1398,74 +1399,46 @@ try {
     Test-Case 'Remove-RetiredDevTools removes the MCP registration, install dir, marker and skill' {
         $f = New-RetiredFixture; $script:mcpCalls = @(); $script:mcpRegistered = $true; $script:woRunning = $false
         Set-CmdAvailable -Present claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill 6>$null
         ($script:mcpCalls -join '|') -ceq 'mcp get windows-operation-cli|mcp remove --scope user windows-operation-cli' -and
         -not (Test-Path $f.Install) -and -not (Test-Path $f.Marker) -and -not (Test-Path $f.Skill)
     }
     Test-Case 'Remove-RetiredDevTools does not call mcp remove when nothing is registered' {
         $f = New-RetiredFixture; $script:mcpCalls = @(); $script:mcpRegistered = $false; $script:woRunning = $false
         Set-CmdAvailable -Present claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill 6>$null
         ($script:mcpCalls -join '|') -ceq 'mcp get windows-operation-cli'
     }
     Test-Case 'Remove-RetiredDevTools skips the MCP step without claude and still removes the files' {
         $f = New-RetiredFixture; $script:mcpCalls = @(); $script:woRunning = $false
         Set-CmdAvailable -Absent claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill 6>$null
         $script:mcpCalls.Count -eq 0 -and -not (Test-Path $f.Install) -and -not (Test-Path $f.Skill)
     }
     Test-Case 'Remove-RetiredDevTools keeps the install dir with a warning while the process runs' {
         $f = New-RetiredFixture; $script:mcpRegistered = $false; $script:woRunning = $true
         Set-CmdAvailable -Absent claude
-        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill }
+        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill }
         $script:woRunning = $false
         (Test-Path $f.Install) -and -not (Test-Path $f.Skill) -and $o.Warnings.Count -eq 1
     }
     Test-Case 'Remove-RetiredDevTools is silent and harmless when everything is already gone' {
         $base = New-Scratch; $script:mcpRegistered = $false; $script:woRunning = $false
         Set-CmdAvailable -Present claude
-        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir (Join-Path $base 'a') -MarkerPath (Join-Path $base 'b') -SkillDir (Join-Path $base 'c') }
+        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir (Join-Path $base 'a') -MarkerPath (Join-Path $base 'b') -SkillDir (Join-Path $base 'c') -AgentDesktopSkillDir (Join-Path $base 'd') }
         $o.Host.Count -eq 0 -and $o.Warnings.Count -eq 0
     }
-    Remove-Item function:claude, function:Get-Process
-
-    $script:adJson = '{"ok":true,"data":{"content":"---\r\nname: agent-desktop\r\n---\r\nbody"}}'
-    $script:adExit = 0
-    function agent-desktop { $global:LASTEXITCODE = $script:adExit; $script:adJson }
-    Test-Case 'Sync-AgentDesktopSkill writes the CLI skill to agent-desktop/SKILL.md' {
-        $dir = New-Scratch; Set-CmdAvailable -Present agent-desktop
-        Sync-AgentDesktopSkill -SkillsDir $dir 6>$null
-        Test-DevToolTextEqual (Read-DevToolLocalText (Join-Path $dir 'agent-desktop\SKILL.md')) "---`nname: agent-desktop`n---`nbody"
+    $script:npmCalls = @()
+    function npm { $script:npmCalls += ($args -join ' '); $global:LASTEXITCODE = 0 }
+    Test-Case 'Remove-RetiredDevTools uninstalls agent-desktop and removes its skill' {
+        $f = New-RetiredFixture; $script:npmCalls = @(); $script:mcpRegistered = $false; $script:woRunning = $false
+        New-Item -ItemType Directory -Force -Path $f.AgentSkill | Out-Null
+        Set-CmdAvailable -Present agent-desktop, npm -Absent claude
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill 6>$null
+        Set-CmdAvailable -Absent agent-desktop
+        ($script:npmCalls -join '|') -ceq 'uninstall -g agent-desktop' -and -not (Test-Path $f.AgentSkill)
     }
-    Test-Case 'Sync-AgentDesktopSkill leaves an identical file alone and is silent' {
-        $dir = New-Scratch; Set-CmdAvailable -Present agent-desktop
-        Sync-AgentDesktopSkill -SkillsDir $dir 6>$null
-        $path = Join-Path $dir 'agent-desktop\SKILL.md'; $before = (Get-Item $path).LastWriteTimeUtc
-        Start-Sleep -Milliseconds 50
-        $o = Invoke-Captured { Sync-AgentDesktopSkill -SkillsDir $dir }
-        $o.Host.Count -eq 0 -and (Get-Item $path).LastWriteTimeUtc -eq $before
-    }
-    Test-Case 'Sync-AgentDesktopSkill rewrites a stale skill' {
-        $dir = New-Scratch; Set-CmdAvailable -Present agent-desktop
-        $path = Join-Path $dir 'agent-desktop\SKILL.md'
-        New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
-        Set-Content -LiteralPath $path -Value 'old'
-        Sync-AgentDesktopSkill -SkillsDir $dir 6>$null
-        (Read-DevToolLocalText $path).Contains('body')
-    }
-    Test-Case 'Sync-AgentDesktopSkill does nothing without the CLI' {
-        $dir = New-Scratch; Set-CmdAvailable -Absent agent-desktop
-        Sync-AgentDesktopSkill -SkillsDir $dir
-        -not (Test-Path (Join-Path $dir 'agent-desktop'))
-    }
-    Test-Case 'Sync-AgentDesktopSkill throws and writes nothing when the CLI fails' {
-        $dir = New-Scratch; Set-CmdAvailable -Present agent-desktop; $script:adExit = 1
-        $threw = $false
-        try { Sync-AgentDesktopSkill -SkillsDir $dir } catch { $threw = $true }
-        $script:adExit = 0
-        $threw -and -not (Test-Path (Join-Path $dir 'agent-desktop'))
-    }
-    Remove-Item function:agent-desktop
+    Remove-Item function:claude, function:Get-Process, function:npm
 }
 finally {
     $env:PATH = $originalPath
