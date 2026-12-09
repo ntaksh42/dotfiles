@@ -46,7 +46,7 @@ class LimitsInDocsTest(unittest.TestCase):
 
 class SplitReferencesTest(unittest.TestCase):
     def test_every_figure_type_has_a_file(self):
-        for kind in ('compare', 'stats', 'flow', 'bars', 'sequence', 'graph', 'nest', 'grid'):
+        for kind in ('compare', 'stats', 'flow', 'bars', 'sequence', 'graph', 'nest', 'grid', 'timeline', 'quad'):
             text = read(f'references/figures/{kind}.md')
             self.assertIn(f'```{kind}', text)
 

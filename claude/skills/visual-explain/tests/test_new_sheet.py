@@ -48,10 +48,15 @@ class NewSheetTest(unittest.TestCase):
             errors, warns, _, _ = checker.check_sheet(ns.build('# 対応不要 | x\n' + fig, 'R'))
             self.assertEqual((errors, warns), ([], []), fig)
 
-    def test_graph_rejects_cycle_and_single_box(self):
-        for body in ('a -> b\nb -> a', 'a', 'a -> '):
+    def test_graph_rejects_self_loop_and_single_box(self):
+        for body in ('a -> a', 'a', 'a -> '):
             with self.assertRaises(ns.InputError, msg=body):
                 ns.build('# 対応不要 | x\n```graph\n' + body + '\n```\n', 'R')
+
+    def test_figure_suggestion_only_without_figures(self):
+        self.assertIn('graph', ns.suggest_figure('# 対応不要 | x\n失敗したら再試行する。\n') or '')
+        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```compare\na | 1 -> 2\n```\n再試行する\n'))
+        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```text\n再試行\n```\n'))
 
     def test_compare_and_stats_pass_checker(self):
         for fig in ('```compare\n行数 | 5 -> 7\n表 | 不可\n```', '```stats\n63 件 | 通過\n158 -> 88 | 差し戻し\n0 件 | 失敗\n```'):
