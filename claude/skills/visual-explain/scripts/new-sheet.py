@@ -115,8 +115,8 @@ def repo_root() -> Path:
 SOURCE_RE = re.compile(r'((?:[A-Za-z]:)?[\w.~/\-]*[\w-]\.\w+):(\d+)(?:-\d+)?')
 
 
-def source_link(token: str):
-    """`path:line` が実在するファイルを指すなら、エディタの該当行を開くリンクにする。そうでなければ None。"""
+def source_uri(token: str):
+    """`path:line` が実在するファイルを指すなら、エディタの該当行を開く URI。そうでなければ None。"""
     m = SOURCE_RE.fullmatch(token.strip())
     if not m:
         return None
@@ -125,9 +125,19 @@ def source_link(token: str):
         path = repo_root() / path
     if not path.is_file():
         return None
-    uri = 'vscode://file/' + urllib.parse.quote(path.resolve().as_posix(), safe='/:') + f':{m.group(2)}'
+    return 'vscode://file/' + urllib.parse.quote(path.resolve().as_posix(), safe='/:') + f':{m.group(2)}'
+
+
+def source_link(token: str):
+    """`path:line` が実在するファイルを指すなら、エディタの該当行を開くリンクにする。そうでなければ None。"""
+    uri = source_uri(token)
+    if not uri:
+        return None
     return (f'<a class="src" href="{html.escape(uri)}" title="エディタで開く">'
             f'<code>{html.escape(token.strip(), quote=False)}</code></a>')
+
+
+FIG.LINKER = source_uri   # 図の箱の `@path:行` をエディタで開くリンクにする
 
 
 def mark_sources(text: str) -> str:
@@ -614,6 +624,28 @@ def render_body(src: str, prev=None, ctx=None):
 
 # ---- 静的な判定 --------------------------------------------------------------
 
+FIGURE_FENCE = re.compile(r'^```(?:' + '|'.join(sorted(FIG.RENDER)) + r'|svg|mermaid)\b', re.M)
+SUGGESTIONS = [
+    ('graph', re.compile(r'再試行|リトライ|繰り返|ループ|差し戻|やり直'), '戻る・繰り返す動きがある。graph の戻り矢印 (循環は点線) で描ける'),
+    ('timeline', re.compile(r'(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)(?:.|\n)*?(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)(?:.|\n)*?(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)'), '時刻の並びがある。timeline で経過を描ける'),
+    ('quad', re.compile(r'(?=.*(?:効果|価値|影響))(?=.*(?:手間|工数|コスト|負担))', re.S), '効果と手間のような 2 軸の比較がある。quad で案を置ける'),
+    ('sequence', re.compile(r'応答|リクエスト|呼び出し|送信'), '誰が誰に何を送るかの話がある。sequence で描ける'),
+    ('compare', re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後'), '前後の比較がある。compare で描ける'),
+]
+
+
+def suggest_figure(src: str):
+    """図が 1 枚も無い本文に、記法で描けそうな形があれば 1 つだけ勧める。図が要るかは書き手が決める。"""
+    if FIGURE_FENCE.search(src):
+        return None
+    prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
+    for kind, pattern, hint in SUGGESTIONS:
+        if pattern.search(prose):
+            return f'図の提案: {hint} (読み手が図で拾えるときだけ。references/figures/{kind}.md)'
+    return None
+
+
+
 def load_checker():
     spec = importlib.util.spec_from_file_location('check_sheet', CHECKER)
     mod = importlib.util.module_from_spec(spec)
@@ -742,6 +774,42 @@ SHEET_JS = """<script>
           ? Array.prototype.map.call(code.querySelectorAll('div:not(.d-note)'), function (d) { return (d.querySelector('.tx') || d).textContent; }).join('\\n')
           : code.textContent;
         copy(text, b);
+      });
+    });
+    // 図の画像コピー: 描いた SVG に見た目 (computed style) を焼き込み、PNG にしてクリップボードへ。使えなければ保存する
+    var FIG_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'font-size', 'font-weight', 'font-family', 'paint-order', 'stroke-linejoin', 'letter-spacing'];
+    function figurePng(svg, done) {
+      var clone = svg.cloneNode(true), src = svg.querySelectorAll('*'), dst = clone.querySelectorAll('*');
+      src.forEach(function (el, i) {
+        var cs = getComputedStyle(el), st = '';
+        FIG_PROPS.forEach(function (p) { st += p + ':' + cs.getPropertyValue(p) + ';'; });
+        dst[i].setAttribute('style', st);
+      });
+      var vb = svg.viewBox.baseVal, scale = 2;
+      clone.removeAttribute('style'); clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', vb.width); clone.setAttribute('height', vb.height);
+      var img = new Image();
+      img.addEventListener('load', function () {
+        var c = document.createElement('canvas'); c.width = vb.width * scale; c.height = vb.height * scale;
+        var g = c.getContext('2d'); g.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff';
+        g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(done, 'image/png');
+      });
+      img.addEventListener('error', function () { done(null); });
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    }
+    document.querySelectorAll('.figure > svg, .lead > svg').forEach(function (svg) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'copy fig-copy'; b.textContent = '画像をコピー';
+      svg.parentNode.appendChild(b);
+      b.addEventListener('click', function () {
+        figurePng(svg, function (blob) {
+          var t = b.textContent, say = function (m) { b.textContent = m; setTimeout(function () { b.textContent = t; }, 1400); };
+          if (!blob) { say('画像にできない'); return; }
+          var save = function () {
+            var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'figure.png'; a.click(); say('保存した');
+          };
+          if (navigator.clipboard && window.ClipboardItem) navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () { say('コピーした'); }, save); else save();
+        });
       });
     });
     // 案の行を押す (Enter・Space でも) と、その問いの中で選んだ案が入れ替わる
@@ -1037,6 +1105,9 @@ def main():
     page = wrap(body, concl, toc, layout, meta, ctx, kind, sid)
     # 書く前に検査する。NG のシートは保存先にも一覧にも残さない (scratch と --out には直す材料として書く)
     errors, warns, _, _ = CHECK.check_sheet(page)
+    hint = suggest_figure(src)
+    if hint and not errors:
+        warns = warns + [hint]
     if errors and kept:
         paths = paths[1:] or [scratch_path(a.name)]
         kept = None

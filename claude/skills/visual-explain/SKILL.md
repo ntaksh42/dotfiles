@@ -94,7 +94,7 @@ HTML は手で書かず、短い Markdown を `scripts/new-sheet.py` に渡す�
 ## 参照資料
 
 - `references/sheet-input.md` — 報告シートの書式、自由な節の記法、字数の上限、図の選び方
-- `references/figures/<型>.md` — 図の型ごとの記法と作例 (compare / stats / flow / bars / sequence / graph / nest / grid)
+- `references/figures/<型>.md` — 図の型ごとの記法と作例 (compare / stats / flow / bars / sequence / graph / nest / grid / timeline / quad)
 - `references/five-second-test.md` — 詳細のシートの最初の画面を、文脈の無いサブエージェントで試す手順
 - `references/sheet-features.md` — 生成器が自動で付けるもの (前回との差分、返答のコピー、保存先の一覧)
 - `references/comparison-sheet.md` — UI 比較の手順 (`sheet-spec.md`、`preflight.md` を順に使う)

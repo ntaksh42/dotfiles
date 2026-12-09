@@ -170,9 +170,29 @@ def split_caption(code: str):
     return ' '.join(caption), rows
 
 
+LINKER = None   # new-sheet.py が差し込む。`path:行` を開く URL にする関数 (実在しないファイルなら None)
+LINK_TAIL = re.compile(r'\s+@([^\s@]+:\d+)$')
+
+
+class Named(str):
+    """箱の名前。末尾に `@path:行` を書くと link に入り、箱を押すとそのファイルの行が開く。"""
+    link = ''
+
+
 def key_name(s: str):
     s = s.strip()
-    return (True, s[1:].strip()) if s.startswith('!') else (False, s)
+    key = s.startswith('!')
+    s = s[1:].strip() if key else s
+    m = LINK_TAIL.search(s)
+    name = Named(s[:m.start()].strip() if m else s)
+    name.link = m.group(1) if m else ''
+    return key, name
+
+
+def linked(markup: str, name) -> str:
+    """箱の名前に根拠のリンクがあり、ファイルが実在するなら、箱をエディタで開くリンクで包む。"""
+    uri = LINKER(name.link) if LINKER and getattr(name, 'link', '') else None
+    return f'<a class="src" href="{html.escape(uri)}">{markup}</a>' if uri else markup
 
 
 FOLD = 4   # flow の 1 段に並べる箱の上限。超えたら 2 段に折り返す
@@ -188,7 +208,7 @@ def flow(code: str) -> str:
     rows = []
     for line in map(unify_arrows, lines):
         m = re.match(r'^([^:：]{1,16})[:：]\s*(.*)$', line)
-        label, rest = (m.group(1).strip(), m.group(2)) if m and '->' not in m.group(1) else ('', line)
+        label, rest = (m.group(1).strip(), m.group(2)) if m and '->' not in m.group(1) and '@' not in m.group(1) else ('', line)
         boxes = [key_name(b) for b in rest.split('->') if b.strip()]
         if boxes:
             rows.append((label, boxes))
@@ -231,11 +251,11 @@ def flow(code: str) -> str:
         cy = y + bh / 2
         if row_label:
             body.append(text_el(PAD, cy, row_label, anchor='start'))
-        for i, ((key, _), lines_) in enumerate(zip(boxes, wrapped)):
+        for i, ((key, nm), lines_) in enumerate(zip(boxes, wrapped)):
             x = PAD + label_w + i * (bw + gap)
             box = (f'<rect x="{x:.0f}" y="{y:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="8"/>'
                    + text_el(x + bw / 2, cy, lines_))
-            body.append(f'<g class="key">{box}</g>' if key else f'<g>{box}</g>')
+            body.append(linked(f'<g class="key">{box}</g>' if key else f'<g>{box}</g>', nm))
             if i:
                 x0, x1 = x - gap + 4, x - 6
                 body.append(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
@@ -258,9 +278,15 @@ NUM = re.compile(r'-?\d+(?:\.\d+)?')
 
 def bars(code: str) -> str:
     caption, lines = split_caption(code)
-    rows = []
+    rows, ref = [], None   # ref: 基準線 (ラベル, 値の文字, 値)
     for line in lines:
         name, sep, value = line.rpartition('|')
+        if line.startswith('@基準'):
+            m = NUM.search(value.replace(',', ''))
+            if not sep or not m or ref or not name[3:].strip():
+                raise ValueError(f'bars の基準線は 1 本だけ、「@基準 ラベル | 値」の形で書く: {line}')
+            ref = (name[3:].strip(), value.strip(), float(m.group(0)))
+            continue
         if not sep:
             raise ValueError(f'bars の行に「|」が無い: {line} — 「ラベル | 値」の形で書く')
         key, name = key_name(name)
@@ -270,7 +296,7 @@ def bars(code: str) -> str:
         rows.append((key, name, value.strip(), float(m.group(0))))
     if not rows:
         raise ValueError('bars の図に行が無い — 「ラベル | 値」を 1 行 1 本で書く')
-    top = max(v for *_, v in rows) or 1
+    top = max([v for *_, v in rows] + ([ref[2]] if ref else [])) or 1
     width = FIG_W
     label_w = min(max(text_w(n) for _, n, _, _ in rows) + 24, 240)
     value_w = max(text_w(v) for _, _, v, _ in rows) + 16
@@ -279,6 +305,9 @@ def bars(code: str) -> str:
     if caption:
         body.append(text_el(PAD, y + 8, wrap(caption, width - 2 * PAD), anchor='start', cls='cap'))
         y += 18 + LINE_H * len(wrap(caption, width - 2 * PAD))
+    top_y = y
+    if ref:
+        y += 24   # 基準線のラベルを置く段
     for key, name, value, v in rows:
         lines_ = wrap(name, label_w - 16)
         h = max(36, len(lines_) * LINE_H + 12)
@@ -287,10 +316,17 @@ def bars(code: str) -> str:
         x = PAD + label_w
         row = (text_el(PAD, cy, lines_, anchor='start')
                + f'<rect class="bar" x="{x:.0f}" y="{cy - 12:.0f}" width="{bw:.0f}" height="24" rx="3"/>'
-               + text_el(x + bw + 8, cy, [value], anchor='start'))
+               + text_el(x + bw + 8, cy, [value], anchor='start', cls='halo' if ref else ''))
         body.append(f'<g class="key">{row}</g>' if key else f'<g>{row}</g>')
         y += h + 8
     label = caption or ' / '.join(f'{n} {v}' for _, n, v, _ in rows)
+    if ref:
+        rx = PAD + label_w + area * ref[2] / top
+        end = 'end' if ref[2] / top > 0.7 else 'start'
+        shift = -6 if end == 'end' else 6
+        body.append(f'<g class="ref"><line x1="{rx:.0f}" y1="{top_y + 16:.0f}" x2="{rx:.0f}" y2="{y - 8:.0f}"/>'
+                    + text_el(rx + shift, top_y + 6, [f'{ref[0]} {ref[1]}'], anchor=end, cls='sub') + '</g>')
+        label += f'。基準線 {ref[0]} {ref[1]}'
     return svg(y - 8 + PAD, body, label, width)
 
 
@@ -382,22 +418,34 @@ def arrow_head(x0, y0, x1, y1):
 
 def graph(code: str) -> str:
     caption, lines = split_caption(code)
-    nodes, edges = {}, []   # 名前 -> 要点か、(元, 先, ラベル, 要点か)
+    nodes, edges, clusters = {}, [], []   # 名前 -> 要点か、(元, 先, ラベル, 要点か)、(枠の名前, [箱])
+    links = {}
 
     def node(raw):
         key, name = key_name(raw)
         if not name:
             raise ValueError('graph の箱の名前が空')
         nodes[name] = nodes.get(name, False) or key
+        if name.link:
+            links[str(name)] = name
         return name
 
     for line in map(unify_arrows, lines):
+        if line.startswith('@枠'):
+            title, sep, members = line[2:].partition(':')
+            names = [key_name(m)[1] for m in members.replace('、', ',').split(',') if m.strip()]
+            if not sep or not title.strip() or len(names) < 2:
+                raise ValueError(f'graph の枠は「@枠 名前: 箱, 箱」の形で、箱を 2 つ以上書く: {line}')
+            clusters.append((title.strip(), names))
+            continue
         route, _, label = line.partition('|')
         names = [node(part) for part in route.split('->')]
         if len(names) < 2:
             raise ValueError(f'graph の行は「元 -> 先 | 矢印の言葉」の形で書く: {line}')
         key, label = key_name(label)
         for i, (a, b) in enumerate(zip(names, names[1:])):
+            if a == b:
+                raise ValueError(f'graph の矢印が同じ箱に戻っている: {a} — 別の箱を経由して戻す')
             last = i == len(names) - 2
             edges.append((a, b, label if last else '', key and last))
     if not edges:
@@ -405,23 +453,44 @@ def graph(code: str) -> str:
 
     # 矢印の赤は、同じ行き先の赤い箱と 1 つに数える
     check_budget('graph', len(nodes), sum(nodes.values()) + sum(k and not nodes[b] for _, b, _, k in edges))
-    # 段は入口からの最長の道のり。箱の数だけ回しても段が動くなら、矢印が輪になっている
+    for title, names in clusters:
+        missing = [n for n in names if n not in nodes]
+        if missing:
+            raise ValueError(f'graph の枠「{title}」の箱が矢印に無い: {"、".join(missing)}')
+    # 輪を閉じる矢印 (先が、まだ辿っている途中の箱) は戻りの矢印にして、段の計算から外す
+    out = {}
+    for i, (a, b, *_) in enumerate(edges):
+        out.setdefault(a, []).append((i, b))
+    back, state = set(), {}
+
+    def walk(n):
+        state[n] = 1
+        for i, b in out.get(n, []):
+            if state.get(b) == 1:
+                back.add(i)
+            elif b not in state:
+                walk(b)
+        state[n] = 2
+    for n in nodes:
+        if n not in state:
+            walk(n)
+    forward = [e for i, e in enumerate(edges) if i not in back]
+    returns = [e for i, e in enumerate(edges) if i in back]
+    # 段は入口からの最長の道のり
     rank = {n: 0 for n in nodes}
     for _ in range(len(nodes) + 1):
         moved = False
-        for a, b, *_ in edges:
+        for a, b, *_ in forward:
             if rank[b] < rank[a] + 1:
                 rank[b], moved = rank[a] + 1, True
         if not moved:
             break
-    else:
-        raise ValueError('graph の矢印が輪になっている — 戻る矢印は箱の言葉にするか sequence で描く')
     layers = [[] for _ in range(max(rank.values()) + 1)]
     for n in nodes:
         layers[rank[n]].append(n)
     # 段をまたぐ矢印は、間の段に通り道を空けて他の箱を横切らないようにする
     paths = []
-    for e, (a, b, label, key) in enumerate(edges):
+    for e, (a, b, label, key) in enumerate(forward):
         path = [a]
         for r in range(rank[a] + 1, rank[b]):
             layers[r].append((e, r))
@@ -437,28 +506,32 @@ def graph(code: str) -> str:
         layers[r].sort(key=center)
 
     # 枝分かれの無い流れは横に並べる (FIG_W を超えるなら chain が段を折り返す)
-    if len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in edges):
-        return chain([layer[0] for layer in layers], nodes, edges, caption)
-    width = max(380, max(map(len, layers)) * 150 + 2 * PAD)   # 横に 4 つ並んでも FIG_W に収める
+    if len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in forward) and not returns and not clusters:
+        return chain([layer[0] for layer in layers], nodes, edges, caption, links)
+    side = (120 if any(label for _, _, label, _ in returns) else 60) if returns else 0   # 戻りの矢印を通す右の余白
+    width = max(380, max(map(len, layers)) * 150 + 2 * PAD + side)   # 横に 4 つ並んでも FIG_W に収める
     body, y = [], PAD
     if caption:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
         body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
         y += 18 + LINE_H * len(caption_lines)
     gap = 52 if any(label for _, label, _ in paths) else 32
-    pos, boxes = {}, []   # 名前 -> (中心の x, 上端, 下端)
+    if clusters:
+        gap += 16   # 枠の見出しを置く
+        y += 20
+    pos, boxes = {}, []   # 名前 -> (中心の x, 上端, 下端, 箱の幅)
     for layer in layers:
-        slot = (width - 2 * PAD) / len(layer)
+        slot = (width - 2 * PAD - side) / len(layer)
         bw = min(200, slot - 16)
         wrapped = {n: wrap(n, bw - 16, split_long=True) for n in layer if isinstance(n, str)}
         bh = max(46, max((len(v) for v in wrapped.values()), default=1) * LINE_H + 22)
         for i, n in enumerate(layer):
             cx = PAD + (i + 0.5) * slot
-            pos[n] = (cx, y, y + bh)
+            pos[n] = (cx, y, y + bh, bw)
             if n in wrapped:
                 box = (f'<rect x="{cx - bw / 2:.0f}" y="{y:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="8"/>'
                        + text_el(cx, y + bh / 2, wrapped[n]))
-                boxes.append(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>')
+                boxes.append(linked(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>', links.get(n, '')))
         y += bh + gap
     labels = []
     for path, label, key in paths:
@@ -474,8 +547,28 @@ def graph(code: str) -> str:
             (x0, y0), (x1, y1) = points[-2], points[-1]
             labels.append(f'<g{cls}>' + text_el(x0 + (x1 - x0) * 0.5, y0 + (y1 - y0) * 0.45,
                                                 wrap(label, 150, split_long=True), cls='edge-label') + '</g>')
+    frames = []
+    for title, names in clusters:
+        x0 = min(pos[n][0] - pos[n][3] / 2 for n in names) - 10
+        x1 = max(pos[n][0] + pos[n][3] / 2 for n in names) + 10
+        y0, y1 = min(pos[n][1] for n in names) - 10, max(pos[n][2] for n in names) + 10
+        for other, (cx, top, bottom, bw) in ((o, p) for o, p in pos.items() if isinstance(o, str) and o not in names):
+            if cx + bw / 2 > x0 and cx - bw / 2 < x1 and bottom > y0 and top < y1:
+                raise ValueError(f'graph の枠「{title}」の中に枠外の箱「{other}」が入る — 枠の箱を同じ段か隣の段にそろえる')
+        frames.append(f'<g class="cluster"><rect x="{x0:.0f}" y="{y0 - 18:.0f}" width="{x1 - x0:.0f}" '
+                      f'height="{y1 - y0 + 18:.0f}" rx="10"/>' + text_el(x0 + 8, y0 - 6, [title], anchor='start', cls='sub') + '</g>')
+    for n, (a, b, label, key) in enumerate(returns):
+        (ax, at, ab, aw), (bx, bt, bb, bw) = pos[a], pos[b]
+        lane = width - side + 18 + 14 * n
+        sy, ty = (at + ab) / 2, (bt + bb) / 2
+        pts = [(ax + aw / 2, sy), (lane, sy), (lane, ty), (bx + bw / 2 + 6, ty)]
+        line = ' '.join(f'{px:.0f},{py:.0f}' for px, py in pts)
+        cls = 'back key' if key else 'back'
+        labels.append(f'<g class="{cls}"><polyline points="{line}"/>' + arrow_head(*pts[-2], *pts[-1])
+                      + (text_el(lane + 8, (sy + ty) / 2, wrap(label, side - 34, split_long=True), anchor='start', cls='edge-label')
+                         if label else '') + '</g>')
     description = '。'.join(f'{a} → {b}' + (f' ({label})' if label else '') for a, b, label, _ in edges)
-    return svg(y - gap + PAD, body + boxes + labels, f'{caption}。{description}' if caption else description, width)
+    return svg(y - gap + PAD, frames + body + boxes + labels, f'{caption}。{description}' if caption else description, width)
 
 
 CHAIN_BW = 120
@@ -489,7 +582,7 @@ def chain_width(n, edges, bw=CHAIN_BW):
     return max(380, n * bw + (n - 1) * chain_gap(edges) + 2 * PAD)
 
 
-def chain(order, nodes, edges, caption):
+def chain(order, nodes, edges, caption, links=None):
     """graph のうち一直線のものを横に並べる。矢印の言葉は矢印の上に置く。
     横一列で FIG_W を超えるなら 2 段に折り返し、段をまたぐ矢印の言葉は折り返しの横線に置く。"""
     gap = chain_gap(edges)
@@ -525,7 +618,7 @@ def chain(order, nodes, edges, caption):
         cy = y + bh / 2
         x = left + col * (bw + gap)
         box = f'<rect x="{x:.0f}" y="{y:.0f}" width="{bw}" height="{bh:.0f}" rx="8"/>' + text_el(x + bw / 2, cy, lines_)
-        body.append(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>')
+        body.append(linked(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>', (links or {}).get(n, '')))
         if col:
             label, key = labels[(order[i - 1], n)]
             x0, x1 = x - gap + 4, x - 6
@@ -764,5 +857,114 @@ def stats(code: str) -> str:
         '<svg ', '<svg class="stats" ', 1)
 
 
+MAX_TIMELINE = 10
+
+
+def timeline(code: str) -> str:
+    """時間の経過。1 行が 1 件で「時刻 | 出来事」。上から時間順に、縦の線へ点を打つ。"""
+    caption, lines = split_caption(code)
+    rows = []
+    for line in lines:
+        when, sep, what = line.partition('|')
+        key, when = key_name(when)
+        if not sep or not when or not what.strip():
+            raise ValueError(f'timeline の行は「時刻 | 出来事」の形で書く: {line}')
+        rows.append((key, str(when), what.strip()))
+    if len(rows) < 2 or len(rows) > MAX_TIMELINE:
+        raise ValueError(f'timeline は 2〜{MAX_TIMELINE} 行 ({len(rows)} 行) — 経過を追う出来事に絞る')
+    check_red(sum(r[0] for r in rows))
+    width = FIG_W
+    when_w = min(max(text_w(w) for _, w, _ in rows) + 12, 160)
+    dot_x = PAD + when_w + 14
+    text_x = dot_x + 22
+    body, y = [], PAD
+    if caption:
+        caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
+        body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
+        y += 18 + LINE_H * len(caption_lines)
+    spans, items = [], []
+    for key, when, what in rows:
+        lines_ = wrap(what, width - PAD - text_x, split_long=True)
+        h = max(36, len(lines_) * LINE_H + 14)
+        cy = y + h / 2
+        mark = (f'<g class="badge"><circle cx="{dot_x}" cy="{cy:.0f}" r="9"/>'
+                f'<text x="{dot_x}" y="{cy + 4:.0f}" text-anchor="middle">!</text></g>' if key
+                else f'<circle cx="{dot_x}" cy="{cy:.0f}" r="5"/>')
+        row = text_el(PAD, cy, wrap(when, when_w, split_long=True), anchor='start', cls='sub') + mark + text_el(text_x, cy, lines_, anchor='start')
+        items.append(f'<g class="key">{row}</g>' if key else f'<g>{row}</g>')
+        spans.append(cy)
+        y += h
+    body.append(f'<g><line x1="{dot_x}" y1="{spans[0]:.0f}" x2="{dot_x}" y2="{spans[-1]:.0f}"/></g>')
+    description = '。'.join(f'{w}: {t}' for _, w, t in rows)
+    return svg(y + PAD, body + items, f'{caption}。{description}' if caption else description, width)
+
+
+MAX_QUAD = 7
+
+
+def quad(code: str) -> str:
+    """2 軸の図。「横: 軸名 | 左の端 | 右の端」「縦: 軸名 | 下の端 | 上の端」を書き、点を「名前 | 横 | 縦」(0〜100) で置く。"""
+    caption, lines = split_caption(code)
+    axes, points = {}, []
+    for line in lines:
+        m = re.match(r'^([横縦])\s*[:：]\s*(.*)$', line)
+        if m:
+            parts = [p.strip() for p in m.group(2).split('|')]
+            if len(parts) != 3 or not all(parts):
+                raise ValueError(f'quad の軸は「{m.group(1)}: 軸名 | 端 | 端」の形で書く: {line}')
+            axes[m.group(1)] = parts
+            continue
+        parts = [p.strip() for p in line.split('|')]
+        if len(parts) != 3:
+            raise ValueError(f'quad の点は「名前 | 横 | 縦」の形で書く (0〜100): {line}')
+        key, name = key_name(parts[0])
+        try:
+            xv, yv = float(parts[1]), float(parts[2])
+        except ValueError:
+            raise ValueError(f'quad の位置は 0〜100 の数で書く: {line}') from None
+        if not (0 <= xv <= 100 and 0 <= yv <= 100) or not name:
+            raise ValueError(f'quad の位置は 0〜100 の数で書く: {line}')
+        points.append((key, name, xv, yv))
+    if set(axes) != {'横', '縦'}:
+        raise ValueError('quad に「横: 軸名 | 左の端 | 右の端」と「縦: 軸名 | 下の端 | 上の端」を 1 行ずつ書く')
+    if not points or len(points) > MAX_QUAD:
+        raise ValueError(f'quad の点は 1〜{MAX_QUAD} 個 ({len(points)} 個)')
+    check_budget('quad', len(points), sum(p[0] for p in points))
+    width, left, plot_w, plot_h = FIG_W, PAD + 56, 480, 280
+    body, y = [], PAD
+    if caption:
+        caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
+        body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
+        y += 18 + LINE_H * len(caption_lines)
+    top = y + 6
+    xy = [(left + xv / 100 * plot_w, top + (1 - yv / 100) * plot_h) for _, _, xv, yv in points]
+    for i in range(len(points)):
+        for j in range(i):
+            if abs(xy[i][0] - xy[j][0]) < 90 and abs(xy[i][1] - xy[j][1]) < 24:
+                raise ValueError(f'quad の点「{points[j][1]}」と「{points[i][1]}」が重なる — 位置を離す')
+    body.append(f'<g class="frame"><rect x="{left}" y="{top:.0f}" width="{plot_w}" height="{plot_h}" rx="6"/>'
+                f'<line x1="{left + plot_w / 2:.0f}" y1="{top:.0f}" x2="{left + plot_w / 2:.0f}" y2="{top + plot_h:.0f}"/>'
+                f'<line x1="{left}" y1="{top + plot_h / 2:.0f}" x2="{left + plot_w}" y2="{top + plot_h / 2:.0f}"/></g>')
+    xname, xlo, xhi = axes['横']
+    yname, ylo, yhi = axes['縦']
+    base = top + plot_h + 20
+    body.append(text_el(left, base, [xlo], anchor='start', cls='sub') + text_el(left + plot_w / 2, base, [xname], cls='head')
+                + text_el(left + plot_w, base, [xhi], anchor='end', cls='sub'))
+    ax = left - 10
+    body.append(text_el(ax, top + 8, [yhi], anchor='end', cls='sub') + text_el(ax, top + plot_h / 2, wrap(yname, 52, split_long=True), anchor='end', cls='head')
+                + text_el(ax, top + plot_h - 8, [ylo], anchor='end', cls='sub'))
+    for (key, name, xv, _), (px, py) in zip(points, xy):
+        mark = (f'<g class="badge"><circle cx="{px:.0f}" cy="{py:.0f}" r="10"/>'
+                f'<text x="{px:.0f}" y="{py + 4:.0f}" text-anchor="middle">!</text></g>' if key
+                else f'<circle class="dot" cx="{px:.0f}" cy="{py:.0f}" r="6"/>')
+        right = xv <= 65
+        label = wrap(name, 130, split_long=True)
+        text = text_el(px + (16 if right else -16), py, label, anchor='start' if right else 'end')
+        body.append(f'<g class="key">{mark}{text}</g>' if key else f'<g>{mark}{text}</g>')
+    description = f'横軸は{xname} ({xlo}→{xhi})、縦軸は{yname} ({ylo}→{yhi})。' + '。'.join(
+        f'{n}: 横 {xv:g}・縦 {yv:g}' for _, n, xv, yv in points)
+    return svg(base + 16 + PAD, body, f'{caption}。{description}' if caption else description, width)
+
+
 RENDER = {'flow': flow, 'bars': bars, 'sequence': sequence, 'graph': graph, 'nest': nest, 'grid': grid,
-          'compare': compare, 'stats': stats}
+          'compare': compare, 'stats': stats, 'timeline': timeline, 'quad': quad}

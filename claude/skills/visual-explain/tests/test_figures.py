@@ -99,6 +99,51 @@ class FiguresTest(unittest.TestCase):
         for part in ('cell-done', '✓ 済', 'cell-todo', '○ 未実施', 'cell-fail'):
             self.assertIn(part, grid)
 
+    def test_graph_draws_return_arrow_for_loop(self):
+        svg = fig.graph('保存 -> 検査\n検査 -> 完了 | 成功\n検査 -> 再試行 | 失敗\n再試行 -> 保存 | 戻る')
+        self.assertIn('class="back"', svg)
+        self.assertEqual(float(re.search(r'viewBox="0 0 ([\d.]+)', svg).group(1)) <= fig.FIG_W, True)
+        for body in ('a -> a', 'a -> b\nb -> a\nb -> b'):
+            with self.assertRaises(ValueError):
+                fig.graph(body)
+
+    def test_graph_cluster_wraps_members_and_rejects_intruders(self):
+        svg = fig.graph('@枠 検査層: 検査, 判定\n入力 -> 検査\n検査 -> 判定\n判定 -> 完了')
+        self.assertIn('class="cluster"', svg)
+        with self.assertRaises(ValueError):
+            fig.graph('@枠 枠: 入力, 完了\n入力 -> 検査\n検査 -> 完了')
+        with self.assertRaises(ValueError):
+            fig.graph('@枠 枠: 入力, 無い\n入力 -> 検査')
+
+    def test_bars_reference_line(self):
+        svg = fig.bars('@基準 上限 | 100 回\n今 | 158 回\n後 | 88 回')
+        self.assertIn('class="ref"', svg)
+        self.assertIn('上限 100 回', svg)
+        with self.assertRaises(ValueError):
+            fig.bars('@基準 a | 1\n@基準 b | 2\nx | 3')
+
+    def test_box_link_only_when_file_exists(self):
+        old = fig.LINKER
+        try:
+            fig.LINKER = lambda token: 'vscode://file/x:1' if token == 'a.py:1' else None
+            self.assertIn('<a class="src"', fig.flow('画面 @a.py:1 -> 一覧'))
+            self.assertNotIn('<a class="src"', fig.flow('画面 @none.py:9 -> 一覧'))
+            self.assertNotIn('@', fig.flow('画面 @none.py:9 -> 一覧'))
+        finally:
+            fig.LINKER = old
+
+    def test_timeline_and_quad(self):
+        tl = fig.timeline('10:02 | 保存を依頼\n!10:05 | 重複に気づく')
+        self.assertIn('class="badge"', tl)
+        with self.assertRaises(ValueError):
+            fig.timeline('10:02 | 1 件だけ')
+        quad = fig.quad('横: 手間 | 小 | 大\n縦: 効果 | 低 | 高\n!輪 | 20 | 85\n枠 | 60 | 40')
+        self.assertIn('輪', quad)
+        for body in ('横: 手間 | 小 | 大\na | 1 | 2', '横: 手間 | 小 | 大\n縦: 効果 | 低 | 高\na | 120 | 2',
+                     '横: 手間 | 小 | 大\n縦: 効果 | 低 | 高\na | 20 | 20\nb | 22 | 22'):
+            with self.assertRaises(ValueError, msg=body):
+                fig.quad(body)
+
 
 if __name__ == '__main__':
     unittest.main()
