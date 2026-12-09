@@ -96,10 +96,13 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- review-sheet-format: v6 -->
 <title>{タイトル}</title>
+<script>try{if(window.parent!==window)document.documentElement.classList.add('embedded')}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#212529;--muted:#64707C;--line:#DEE2E6;--paper:#FFFFFF;--paper-dim:#F6F8FA;--accent:#2563EB;--red:#DC2626}
+:root{color-scheme:light dark;--ink:var(--foreground,light-dark(#212529,#E6E8EB));--muted:var(--muted-foreground,light-dark(#64707C,#9AA4AE));--line:var(--border,light-dark(#DEE2E6,#343A40));--paper:var(--background,light-dark(#FFFFFF,#16181B));--paper-dim:var(--muted,light-dark(#F6F8FA,#22262A));--accent:var(--primary,light-dark(#2563EB,#6EA0FF));--red:light-dark(#DC2626,#F87171)}
 body{background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans JP','Hiragino Kaku Gothic ProN',sans-serif;font-size:15px;line-height:1.8;margin:0;border-top:5px solid var(--red);padding:20px 24px 40px}
+.embedded body{padding:10px 0 24px}
+.embedded main{max-width:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{max-width:1200px;margin:0 auto}
 .kicker{display:flex;width:fit-content;align-items:center;font-size:13px;font-weight:700;line-height:1;padding:6px 12px;border-radius:4px;margin:0 0 10px;background:color-mix(in srgb,var(--red) 10%,transparent);color:var(--red);letter-spacing:.04em;white-space:nowrap}

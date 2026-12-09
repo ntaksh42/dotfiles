@@ -12,11 +12,14 @@
   - 色は 7 トークンのみ。赤 = 提案・訂正・論点の専任 / 青 = 導線 (リンク・ボタン・summary) の専任 / 残りは無彩色
 -->
 <title><!-- TODO: タイトル (主張) --> — レビュー</title>
+<script>try{if(window.parent!==window)document.documentElement.classList.add('embedded')}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#212529;--muted:#64707C;--line:#DEE2E6;--paper:#FFFFFF;--paper-dim:#F6F8FA;--accent:#2563EB;--red:#DC2626}
+:root{color-scheme:light dark;--ink:var(--foreground,light-dark(#212529,#E6E8EB));--muted:var(--muted-foreground,light-dark(#64707C,#9AA4AE));--line:var(--border,light-dark(#DEE2E6,#343A40));--paper:var(--background,light-dark(#FFFFFF,#16181B));--paper-dim:var(--muted,light-dark(#F6F8FA,#22262A));--accent:var(--primary,light-dark(#2563EB,#6EA0FF));--red:light-dark(#DC2626,#F87171)}
 *{box-sizing:border-box}
 body{background:var(--paper);color:var(--ink);font-family:'IBM Plex Sans JP','Hiragino Kaku Gothic ProN','Hiragino Sans',-apple-system,sans-serif;font-size:15px;line-height:1.8;margin:0;border-top:5px solid var(--red);padding:20px 24px 40px}
+.embedded body{padding:10px 0 24px}
+.embedded main{max-width:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{max-width:1200px;margin:0 auto}
 .kicker{display:flex;width:fit-content;align-items:center;font-size:13px;font-weight:700;line-height:1;padding:6px 12px;border-radius:4px;margin:0 0 10px;background:color-mix(in srgb,var(--red) 10%,transparent);color:var(--red);letter-spacing:.04em;white-space:nowrap}
@@ -73,16 +76,16 @@ del{color:var(--muted)}
 <figure>
 <svg viewBox="0 0 1100 220" role="img" aria-label="TODO: 全体図の説明">
   <style>
-    .bt{font:600 13px 'IBM Plex Sans JP',sans-serif;fill:#212529}
-    .bl{font:400 12px 'IBM Plex Sans JP',sans-serif;fill:#64707C}
-    .rd{font:600 12px 'IBM Plex Sans JP',sans-serif;fill:#DC2626}
-    .num{font:600 12px 'IBM Plex Mono',monospace;fill:#DC2626}
-    .box{fill:#F6F8FA;stroke:#DEE2E6;stroke-width:1}
-    .boxr{fill:#FFF5F5;stroke:#DC2626;stroke-width:1.4}
+    .bt{font:600 13px 'IBM Plex Sans JP',sans-serif;fill:var(--ink)}
+    .bl{font:400 12px 'IBM Plex Sans JP',sans-serif;fill:var(--muted)}
+    .rd{font:600 12px 'IBM Plex Sans JP',sans-serif;fill:var(--red)}
+    .num{font:600 12px 'IBM Plex Mono',monospace;fill:var(--red)}
+    .box{fill:var(--paper-dim);stroke:var(--line);stroke-width:1}
+    .boxr{fill:color-mix(in srgb,var(--red) 12%,var(--paper));stroke:var(--red);stroke-width:1.4}
   </style>
   <rect x="20" y="30" width="300" height="80" rx="6" class="box"/><text x="36" y="76" class="bl">現状の部品</text>
   <rect x="360" y="30" width="300" height="80" rx="6" class="boxr"/><text x="376" y="76" class="rd">提案で変わる部品</text>
-  <circle cx="646" cy="44" r="11" fill="none" stroke="#DC2626" stroke-width="2"/><text x="642" y="48" class="num">1</text>
+  <circle cx="646" cy="44" r="11" fill="none" stroke="var(--red)" stroke-width="2"/><text x="642" y="48" class="num">1</text>
 </svg>
 <figcaption><!-- TODO: 1 行。赤の ①②③ が論点の場所 --></figcaption>
 </figure>

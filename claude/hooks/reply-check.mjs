@@ -76,14 +76,17 @@ export function violations(message) {
   return out
 }
 
+const ranGeneratorCall = b =>
+  /^(Bash|PowerShell)$/.test(String(b?.name)) && String(b.input?.command ?? '').includes('new-sheet.py')
+
+const wroteSheetCall = b =>
+  (b?.name === 'Write' && /\.html?$/i.test(String(b.input?.file_path ?? ''))) || ranGeneratorCall(b)
+
 // このターン (最後の本物のユーザー入力より後) に visual-explain を使っていたか
 export function calledSkillThisTurn(transcriptLines) {
   // skill を呼んだか、HTML のシートを書いた (skill は一度読み込めば呼び直さない) ターンなら使ったとみなす
   const usedSkill = b => b?.name === 'Skill' && String(b.input?.skill ?? '').includes(SKILL_NAME)
-  const wroteSheet = b =>
-    (b?.name === 'Write' && /\.html?$/i.test(String(b.input?.file_path ?? ''))) ||
-    (/^(Bash|PowerShell)$/.test(String(b?.name)) && String(b.input?.command ?? '').includes('new-sheet.py'))
-  return toolUsesThisTurn(transcriptLines).some(b => usedSkill(b) || wroteSheet(b))
+  return toolUsesThisTurn(transcriptLines).some(b => usedSkill(b) || wroteSheetCall(b))
 }
 
 // UserPromptSubmit: 返信を書く前に基準を思い出させる文を additionalContext で返す
@@ -121,10 +124,26 @@ export function decide(input, transcriptText) {
   if (process.env.REPLY_CHECK === 'off' || !LIMITS) return undefined
   if (input.stop_hook_active || input.agent_id !== undefined) return undefined
   const message = String(input.last_assistant_message ?? '')
-  if (message.includes('::orca-visual')) return undefined
+  const measured = measure(message)
+  const hasVisual = message.includes('::orca-visual')
+  const lines = transcriptText ? transcriptText.split('\n') : []
+  const ranGenerator = transcriptText ? toolUsesThisTurn(lines).some(ranGeneratorCall) : false
+  const usedSkill = transcriptText ? calledSkillThisTurn(lines) : false
+  const emittedReportSheet = hasVisual || ranGenerator
+  if (emittedReportSheet || usedSkill) {
+    const dup = []
+    if (measured.table) dup.push('Markdown の表')
+    if (emittedReportSheet && measured.bullets > MAX_BULLETS) dup.push(`箇条書き ${measured.bullets} 個 (上限 ${MAX_BULLETS} 個)`)
+    if (dup.length === 0) return undefined
+    return {
+      decision: 'block',
+      reason: emittedReportSheet
+        ? `報告シートを出した返信に ${dup.join('、')} が重複しています。一覧・表・[判断]・注意点はシートの中にだけ書き、会話には結論 1 文とシートの場所だけを書いてください。`
+        : '会話に Markdown の表は書けません。scripts/new-sheet.py で報告シートを作り、会話には結論 1 文とシートの場所だけを書いてください。',
+    }
+  }
   const found = violations(message)
   if (found.length === 0) return undefined
-  if (transcriptText && calledSkillThisTurn(transcriptText.split('\n'))) return undefined
   return {
     decision: 'block',
     reason:

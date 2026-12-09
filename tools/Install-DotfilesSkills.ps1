@@ -1,15 +1,16 @@
-# claude/skills/ の各スキルを ~/.claude/skills/ へ置く（同名のスキルは置き換える）。
+﻿# claude/skills/ の各スキルを ~/.claude/skills/ へ置く（同名のスキルは置き換える）。
 # ~/.claude/skills が ~/.agents/skills へのジャンクションなら、Codex と共有される（Sync-DevToolSkills）。
 # 使い方: pwsh -NoProfile -File tools/Install-DotfilesSkills.ps1 [-SkillsDir <path>]
 # 配置した claude/skills の Git ツリー SHA を <SkillsDir>/.dotfiles-skills-tree に記録する。Install-DevTools はこれを
 # GitHub の main と比べて更新を判定する。SHA が分からないとき（未コミットの変更がある、API に届かない）は記録を消し、次回も配置させる。
 param(
-    [string]$SkillsDir = (Join-Path $env:USERPROFILE '.claude\skills')
+    [string]$SkillsDir = (Join-Path $env:USERPROFILE '.claude\skills'),
+    [string]$SourceDir = (Join-Path $PSScriptRoot '..\claude\skills')
 )
 
 $ErrorActionPreference = 'Stop'
 
-$source = Join-Path $PSScriptRoot '..\claude\skills'
+$source = $SourceDir
 $tmp = $null
 $treeSha = $null
 try {
@@ -28,7 +29,7 @@ try {
         }
         catch { Write-Warning "claude/skills の SHA を取得できない: $($_.Exception.Message)" }
     }
-    elseif (Get-Command git -ErrorAction SilentlyContinue) {
+    elseif (-not $PSBoundParameters.ContainsKey('SourceDir') -and (Get-Command git -ErrorAction SilentlyContinue)) {
         # 手元のクローンから配置する。未コミットの変更があると main と一致しないので記録しない。
         $repo = Split-Path -Parent $PSScriptRoot
         $dirty = git -C $repo status --porcelain -- claude/skills 2>$null
@@ -66,6 +67,12 @@ try {
         $dest = Join-Path $SkillsDir $skill.Name
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
         Copy-Item -LiteralPath $skill.FullName -Destination $dest -Recurse
+        # テストとキャッシュは実行時のスキルフォルダへ残さない（削除中に列挙が崩れないよう先に配列へ確定する）
+        $unwanted = @(Get-ChildItem -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -in @('__pycache__', '.pytest_cache', 'tests') -or $_.Extension -eq '.pyc' })
+        foreach ($item in $unwanted) {
+            if (Test-Path -LiteralPath $item.FullName) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+        }
         Write-Host "配置: $dest"
     }
     $marker = Join-Path $SkillsDir '.dotfiles-skills-tree'

@@ -1,6 +1,6 @@
 ---
-description: visual-explain の発動テスト（pos）
-tags: [visual-explain, trigger, pos]
+description: visual-explain の発動テスト（neg：コマンド 1 つが答えの短い質問）
+tags: [visual-explain, trigger, neg]
 plugins: ["../../.."]
 runs: 2
 max_turns: 6

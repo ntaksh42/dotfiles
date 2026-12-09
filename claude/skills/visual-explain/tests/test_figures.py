@@ -119,8 +119,57 @@ class FiguresTest(unittest.TestCase):
         svg = fig.bars('@基準 上限 | 100 回\n今 | 158 回\n後 | 88 回')
         self.assertIn('class="ref"', svg)
         self.assertIn('上限 100 回', svg)
+        # 基準線は数値文字より背面 (先) に出力し、縁取り付き数値が線に切られないようにする
+        self.assertLess(svg.index('class="ref"'), svg.index('>88</tspan> 回<'))
         with self.assertRaises(ValueError):
             fig.bars('@基準 a | 1\n@基準 b | 2\nx | 3')
+
+    def test_numbers_skip_identifiers_and_bar_labels(self):
+        bars = fig.bars('DeepSeek V4 Pro | 3.96 ドル\nGPT-6.2 Astra | 40 ドル\nClaude 5.2 | 20 ドル')
+        self.assertNotIn('<tspan class="num">4</tspan>', bars)
+        self.assertNotIn('<tspan class="num">6.2</tspan>', bars)
+        self.assertNotIn('<tspan class="num">5.2</tspan>', bars)
+        self.assertIn('<tspan class="num">3.96</tspan>', bars)
+        self.assertIn('<tspan class="num">40</tspan>', bars)
+        flow = fig.flow('id=0 の要素 -> Python 3.12.4 で送る -> !-40% 短縮')
+        self.assertNotIn('<tspan class="num">0</tspan>', flow)
+        self.assertNotIn('3.12', flow.split('class="num"')[1] if 'class="num"' in flow else '')
+        self.assertIn('<tspan class="num">40</tspan>', flow)
+
+    def test_compare_accepts_leading_bang_bad_focus_and_headers(self):
+        good = fig.compare('!重なり | 0件 -> 2件\n設定 | 既定 -> 独自')
+        self.assertNotIn('!重なり', good)
+        self.assertIn('>重なり<', good)
+        self.assertIn('<g class="changed">', good)
+        bad = fig.compare('@列 既定 | 今\n!!重なり | 0件 -> 2件\n設定 | 既定 -> 独自')
+        self.assertIn('>既定<', bad)
+        self.assertIn('>今<', bad)
+        self.assertIn('<g class="key">', bad)
+        self.assertNotIn('<g class="changed">', bad)
+        wide = fig.compare('ダイアログ待ち | 複数窓の走査で早期返却が不発になる -> !子スレッドへ文脈を継承して即返却する')
+        self.assertGreater(int(re.search(r'viewBox="0 0 (\d+)', wide).group(1)), 448)
+
+    def test_flow_expected_and_before_after_pairs(self):
+        exp = fig.flow('期待: 保存を押す -> 1件できる\n実際: 保存を押す -> !2件できる')
+        self.assertIn('<g class="expected">', exp)
+        self.assertIn('stroke-dasharray="6 5"', exp)
+        self.assertEqual(exp.count('class="badge"'), 1)
+        scr = fig.flow('画面: 保存を押す -> 一覧に出る\n実際: 保存を押す -> !一覧に無い')
+        self.assertIn('<g class="expected">', scr)
+        self.assertIn('stroke-dasharray="6 5"', scr)
+        exp_both = fig.flow('期待: 保存を押す -> !1件できる\n実際: 保存を押す -> !2件できる')
+        self.assertIn('<g class="expected">', exp_both)
+        self.assertEqual(exp_both.count('class="badge"'), 1)
+        ba = fig.flow('前: ルート走査 -> !2回取得\n後: 属性のみ -> !1回取得')
+        self.assertIn('<g class="old">', ba)
+        self.assertIn('<g class="changed">', ba)
+        self.assertIn('>✓</text>', ba)
+
+    def test_linear_graph_with_cluster_stays_horizontal(self):
+        svg = fig.graph('@枠 検査層: 検査, 判定\n入力 -> 検査\n検査 -> 判定\n判定 -> 出力')
+        self.assertIn('class="cluster"', svg)
+        box_ys = [y for x, y in re.findall(r'<g><rect x="([^"]+)" y="([^"]+)"', svg)]
+        self.assertEqual(len(set(box_ys)), 1, svg)
 
     def test_box_link_only_when_file_exists(self):
         old = fig.LINKER

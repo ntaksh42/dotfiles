@@ -1,5 +1,5 @@
 ---
 type: tool_used
-tool: Write
-input_match: '"file_path"\s*:\s*"[^"]*\.html"'
+tool: Bash
+input_match: 'new-sheet\.py'
 ---

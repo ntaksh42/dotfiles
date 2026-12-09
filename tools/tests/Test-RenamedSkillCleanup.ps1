@@ -1,4 +1,4 @@
-# Run with: pwsh -NoProfile -File tools/tests/Test-RenamedSkillCleanup.ps1
+﻿# Run with: pwsh -NoProfile -File tools/tests/Test-RenamedSkillCleanup.ps1
 # 改名したスキル（jp-deslop → japanese など）の旧名が、スキルの配置と hook の登録で片付くことを確かめる。
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -16,13 +16,22 @@ try {
             New-Item -ItemType Directory -Path (Join-Path $skillsDir $name) -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $skillsDir "$name\SKILL.md") -Value "name: $name"
         }
-        & $skillsInstaller -SkillsDir $skillsDir 6>$null
+        $srcCopy = Join-Path $scratch 'source-skills'
+        Copy-Item -LiteralPath (Join-Path $repo 'claude\skills') -Destination $srcCopy -Recurse
+        New-Item -ItemType Directory -Path (Join-Path $srcCopy 'visual-explain\.pytest_cache') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $srcCopy 'visual-explain\.pytest_cache\dummy') -Value 'x'
+        New-Item -ItemType Directory -Path (Join-Path $srcCopy 'visual-explain\scripts\__pycache__') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $srcCopy 'visual-explain\scripts\__pycache__\x.cpython-312.pyc') -Value 'x'
+        & $skillsInstaller -SkillsDir $skillsDir -SourceDir $srcCopy 6>$null
         -not (Test-Path -LiteralPath (Join-Path $skillsDir 'jp-deslop')) -and
         -not (Test-Path -LiteralPath (Join-Path $skillsDir 'request-user-check')) -and
         (Test-Path -LiteralPath (Join-Path $skillsDir 'my-own-skill\SKILL.md')) -and
         (Test-Path -LiteralPath (Join-Path $skillsDir 'japanese\SKILL.md')) -and
         -not (Test-Path -LiteralPath (Join-Path $skillsDir 'report-to-user')) -and
-        (Test-Path -LiteralPath (Join-Path $skillsDir 'visual-explain\SKILL.md'))
+        (Test-Path -LiteralPath (Join-Path $skillsDir 'visual-explain\SKILL.md')) -and
+        -not (Test-Path -LiteralPath (Join-Path $skillsDir 'visual-explain\tests')) -and
+        -not (Test-Path -LiteralPath (Join-Path $skillsDir 'visual-explain\.pytest_cache')) -and
+        @((Get-ChildItem -LiteralPath (Join-Path $skillsDir 'visual-explain') -Recurse -Force -Include '__pycache__', '*.pyc' -ErrorAction SilentlyContinue)).Count -eq 0
     }
 
     Test-Case 'Japanese hook install replaces the legacy jp-deslop hook and keeps other hooks' {

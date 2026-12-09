@@ -48,14 +48,33 @@ test('stop_hook_active とサブエージェントでは止めない', () => {
   assert.equal(decide({ last_assistant_message: long, agent_id: 'a1' }, ''), undefined)
 })
 
-test('シートを出した返信 (::orca-visual) は通す', () => {
+test('シートを出した返信 (::orca-visual) は通すが、表や 6 個以上の箇条書きの重複は止める', () => {
   assert.equal(decide({ last_assistant_message: `${long}\n::orca-visual{file="a.html" title="t"}` }, ''), undefined)
+  assert.equal(
+    decide({ last_assistant_message: `結論\n| a | b |\n|---|---|\n| 1 | 2 |\n::orca-visual{file="a.html" title="t"}` }, '').decision,
+    'block',
+  )
+  assert.equal(
+    decide({ last_assistant_message: `- 1\n- 2\n- 3\n- 4\n- 5\n- 6\n::orca-visual{file="a.html" title="t"}` }, '').decision,
+    'block',
+  )
 })
 
-test('このターンで skill を呼んでいれば通す', () => {
+test('このターンで skill を呼んでいれば通すが、会話への表の直書きは止める', () => {
   const transcript = [user('調べて'), skillCall('visual-explain'), meta('Base directory for this skill'), toolResult()].join('\n')
   assert.equal(calledSkillThisTurn(transcript.split('\n')), true)
   assert.equal(decide({ last_assistant_message: long }, transcript), undefined)
+  const blocked = decide({ last_assistant_message: '| a | b |\n|---|---|\n| 1 | 2 |' }, transcript)
+  assert.equal(blocked.decision, 'block')
+  assert.match(blocked.reason, /会話に Markdown の表は書けません/)
+})
+
+test('CLI で new-sheet.py を実行したターンも 6 個以上の箇条書きの重複は止める', () => {
+  const run = JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'python "x/scripts/new-sheet.py" - --name a' } }] } })
+  const transcript = [user('調べて'), run].join('\n')
+  const blocked = decide({ last_assistant_message: '- 1\n- 2\n- 3\n- 4\n- 5\n- 6' }, transcript)
+  assert.equal(blocked.decision, 'block')
+  assert.match(blocked.reason, /報告シートを出した返信に/)
 })
 
 test('HTML のシートを書いたターンは、skill を呼び直さなくても通す', () => {

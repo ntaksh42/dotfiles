@@ -57,6 +57,26 @@ class NewSheetTest(unittest.TestCase):
         self.assertIn('graph', ns.suggest_figure('# 対応不要 | x\n失敗したら再試行する。\n') or '')
         self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```compare\na | 1 -> 2\n```\n再試行する\n'))
         self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```text\n再試行\n```\n'))
+        # 比較の無い 1 段 flow だけがあり、本文が 2 軸や時系列なら、より合う図を提案する
+        hint = ns.suggest_figure('# 要判断 1 件 | x\n```flow\n計画 -> 実装 -> !検証\n```\n効果と手間で選ぶ。\n')
+        self.assertIn('quad', hint or '')
+
+    def test_decision_count_mismatch_is_ng(self):
+        mismatch = ns.build('# 要判断 2 件 | x\n## 要判断: A\n推奨: a — r\n', 'R')
+        errors = checker.check_sheet(mismatch)[0]
+        self.assertTrue(any('要判断' in e for e in errors), errors)
+        wrong_state = ns.build('# 対応不要 | x\n## 要判断: A\n推奨: a — r\n', 'R')
+        errors2 = checker.check_sheet(wrong_state)[0]
+        self.assertTrue(any('要判断 1 件' in e for e in errors2), errors2)
+        zero_state = ns.build('# 要判断 0 件 | x\n', 'R')
+        errors3 = checker.check_sheet(zero_state)[0]
+        self.assertTrue(any('要判断 0 件' in e for e in errors3), errors3)
+
+    def test_infer_kind_prefers_title_over_section_headings(self):
+        self.assertEqual(ns.infer_kind('生成器の改善案\nエラー時の扱い 前回との差分'), 'proposal')
+        self.assertEqual(ns.infer_kind('原因を調べた\nXSS の確認'), 'security')
+        page = ns.build('# 対応不要 | エラーを調べた\n', 'R', kind='proposal')
+        self.assertIn('"kind": "proposal"', ns.DATA_RE.search(page).group(1))
 
     def test_compare_and_stats_pass_checker(self):
         for fig in ('```compare\n行数 | 5 -> 7\n表 | 不可\n```', '```stats\n63 件 | 通過\n158 -> 88 | 差し戻し\n0 件 | 失敗\n```'):

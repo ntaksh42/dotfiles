@@ -44,7 +44,8 @@ def check_red(red: int):
 
 
 NUM_W = 10.5   # 数字は .num で太く大きく描くので、ASCII より広く見積もる
-NUM_RUN = re.compile(r'\d[\d,.]*')
+# 単独の数・金額・件数だけを目立たせ、型番・識別子・版番号 (V4、GPT-6.2、id=0、3.12.4) の数字は除外する
+NUM_RUN = re.compile(r'(?<![A-Za-z0-9_=/.\#@])(?<![A-Za-z0-9]-)\d+(?:,\d{3})*(?:\.\d+)?(?![.\d])')
 
 
 def text_w(s: str) -> float:
@@ -127,7 +128,7 @@ def text_el(x, y, lines, anchor='middle', cls=''):
     """lines を y を中心に縦に並べた <text>。"""
     top = y - (len(lines) - 1) * LINE_H / 2 + 5
     c = f' class="{cls}"' if cls else ''
-    num = cls not in ('cap', 'head', 'sub', 'edge-label', 'state')   # 見出しと補助の文字では数字を目立たせない
+    num = cls not in ('cap', 'head', 'sub', 'edge-label', 'state', 'bar-label')   # 見出し・補助・棒の項目名では数字を目立たせない
     if len(lines) == 1:
         return f'<text x="{x:.0f}" y="{top:.0f}" text-anchor="{anchor}"{c}>{label_html(lines[0], num)}</text>'
     spans = ''.join(f'<tspan x="{x:.0f}" dy="{0 if i == 0 else LINE_H}">{label_html(l, num)}</tspan>'
@@ -236,8 +237,13 @@ def flow(code: str) -> str:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
         body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
         y += 18 + LINE_H * len(caption_lines)
-    prev = None   # (列ごとの要点か, 下端の y)
-    for label, boxes in rows:
+    prev = None   # (列ごとの要点か, 下端の y, 右端の中心 x)
+    pair_labels = (rows[0][0], rows[1][0]) if not folded and len(rows) == 2 else ('', '')
+    expect_pair = pair_labels[0] in ('期待', '理想', '想定')
+    discrepancy_pair = expect_pair or (pair_labels[0] in ('画面', '表示') and pair_labels[1] in ('実際', '実態', '現実'))
+    before_after_pair = pair_labels[0] in ('前', '変更前', '修正前', '旧') and pair_labels[1] in ('後', '変更後', '修正後', '新')
+    col_marks = [any(i < len(b) and b[i][0] for _, b in rows) for i in range(n)] if (discrepancy_pair or before_after_pair) else []
+    for r_idx, (label, boxes) in enumerate(rows):
         wrapped = [wrap(name, bw - 20, split_long=True) for _, name in boxes]
         row_label = wrap(label, label_w - 12, split_long=True) if label else []
         bh = max(46, max(map(len, [row_label, *wrapped])) * LINE_H + 22)
@@ -255,14 +261,26 @@ def flow(code: str) -> str:
             x = PAD + label_w + i * (bw + gap)
             box = (f'<rect x="{x:.0f}" y="{y:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="8"/>'
                    + text_el(x + bw / 2, cy, lines_))
-            body.append(linked(f'<g class="key">{box}</g>' if key else f'<g>{box}</g>', nm))
+            if before_after_pair and r_idx == 0 and (key or col_marks[i]):
+                g_cls = 'old'
+            elif before_after_pair and r_idx == 1 and key:
+                g_cls = 'changed'
+            elif expect_pair and r_idx == 0 and (key or col_marks[i]):
+                g_cls = 'expected'
+            elif discrepancy_pair and r_idx == 0 and not key and col_marks[i]:
+                g_cls = 'expected'
+            else:
+                g_cls = 'key' if key else ''
+            body.append(linked(f'<g class="{g_cls}">{box}</g>' if g_cls else f'<g>{box}</g>', nm))
             if i:
                 x0, x1 = x - gap + 4, x - 6
                 body.append(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
                             f'<path d="M{x1 - 8:.0f} {cy - 6:.0f} L{x1:.0f} {cy:.0f} L{x1 - 8:.0f} {cy + 6:.0f}"/></g>')
-            if not folded and prev is not None and i < len(prev[0]) and prev[0][i] and key:
+            connect = (prev[0][i] and key) or ((discrepancy_pair or before_after_pair) and (prev[0][i] or key)) if (not folded and prev is not None and i < len(prev[0])) else False
+            if connect:
                 cx = x + bw / 2
-                body.append(f'<g class="key"><line x1="{cx:.0f}" y1="{prev[1]:.0f}" x2="{cx:.0f}" y2="{y:.0f}" '
+                c_cls = 'changed' if before_after_pair else 'key'
+                body.append(f'<g class="{c_cls}"><line x1="{cx:.0f}" y1="{prev[1]:.0f}" x2="{cx:.0f}" y2="{y:.0f}" '
                             f'stroke-dasharray="6 5"/></g>')
         prev = ([k for k, _ in boxes], y + bh, PAD + label_w + (len(boxes) - 1) * (bw + gap) + bw / 2)
         y += bh
@@ -299,25 +317,34 @@ def bars(code: str) -> str:
     top = max([v for *_, v in rows] + ([ref[2]] if ref else [])) or 1
     width = FIG_W
     label_w = min(max(text_w(n) for _, n, _, _ in rows) + 24, 240)
-    value_w = max(text_w(v) for _, _, v, _ in rows) + 16
-    area = width - 2 * PAD - label_w - value_w
-    body, y = [], PAD
+    value_w = min(max(text_w(v) for _, _, v, _ in rows) + 16, 200)
+    area = max(120, width - 2 * PAD - label_w - value_w)
+    body, val_layer, y = [], [], PAD
     if caption:
-        body.append(text_el(PAD, y + 8, wrap(caption, width - 2 * PAD), anchor='start', cls='cap'))
-        y += 18 + LINE_H * len(wrap(caption, width - 2 * PAD))
+        cap_lines = wrap(caption, width - 2 * PAD)
+        body.append(text_el(PAD, y + 8, cap_lines, anchor='start', cls='cap'))
+        y += 18 + LINE_H * len(cap_lines)
     top_y = y
     if ref:
         y += 24   # 基準線のラベルを置く段
     for key, name, value, v in rows:
         lines_ = wrap(name, label_w - 16)
-        h = max(36, len(lines_) * LINE_H + 12)
+        val_lines = wrap(value, value_w - 12, split_long=True)
+        h = max(36, max(len(lines_), len(val_lines)) * LINE_H + 12)
         cy = y + h / 2
         bw = max(2, area * max(v, 0) / top)
         x = PAD + label_w
-        row = (text_el(PAD, cy, lines_, anchor='start')
-               + f'<rect class="bar" x="{x:.0f}" y="{cy - 12:.0f}" width="{bw:.0f}" height="24" rx="3"/>'
-               + text_el(x + bw + 8, cy, [value], anchor='start', cls='halo' if ref else ''))
-        body.append(f'<g class="key">{row}</g>' if key else f'<g>{row}</g>')
+        val_el = text_el(x + bw + 8, cy, val_lines, anchor='start', cls='halo' if ref else '')
+        if ref:
+            # 基準線が数値の上を横切らないよう、棒→基準線→縁取り付き数値の順に重ねる
+            row = text_el(PAD, cy, lines_, anchor='start', cls='bar-label') + f'<rect class="bar" x="{x:.0f}" y="{cy - 12:.0f}" width="{bw:.0f}" height="24" rx="3"/>'
+            body.append(f'<g class="key">{row}</g>' if key else f'<g>{row}</g>')
+            val_layer.append(f'<g class="key">{val_el}</g>' if key else f'<g>{val_el}</g>')
+        else:
+            row = (text_el(PAD, cy, lines_, anchor='start', cls='bar-label')
+                   + f'<rect class="bar" x="{x:.0f}" y="{cy - 12:.0f}" width="{bw:.0f}" height="24" rx="3"/>'
+                   + val_el)
+            body.append(f'<g class="key">{row}</g>' if key else f'<g>{row}</g>')
         y += h + 8
     label = caption or ' / '.join(f'{n} {v}' for _, n, v, _ in rows)
     if ref:
@@ -326,6 +353,7 @@ def bars(code: str) -> str:
         shift = -6 if end == 'end' else 6
         body.append(f'<g class="ref"><line x1="{rx:.0f}" y1="{top_y + 16:.0f}" x2="{rx:.0f}" y2="{y - 8:.0f}"/>'
                     + text_el(rx + shift, top_y + 6, [f'{ref[0]} {ref[1]}'], anchor=end, cls='sub') + '</g>')
+        body.extend(val_layer)
         label += f'。基準線 {ref[0]} {ref[1]}'
     return svg(y - 8 + PAD, body, label, width)
 
@@ -505,9 +533,11 @@ def graph(code: str) -> str:
             return sum(found) / len(found) if found else 0
         layers[r].sort(key=center)
 
-    # 枝分かれの無い流れは横に並べる (FIG_W を超えるなら chain が段を折り返す)
-    if len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in forward) and not returns and not clusters:
-        return chain([layer[0] for layer in layers], nodes, edges, caption, links)
+    # 枝分かれの無い流れは横に並べる (FIG_W を超えるなら chain が段を折り返す。@枠 も同じ段に収まるなら横並びにする)
+    if len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in forward) and not returns:
+        chained = chain([layer[0] for layer in layers], nodes, edges, caption, links, clusters)
+        if chained is not None:
+            return chained
     side = (120 if any(label for _, _, label, _ in returns) else 60) if returns else 0   # 戻りの矢印を通す右の余白
     width = max(380, max(map(len, layers)) * 150 + 2 * PAD + side)   # 横に 4 つ並んでも FIG_W に収める
     body, y = [], PAD
@@ -582,7 +612,7 @@ def chain_width(n, edges, bw=CHAIN_BW):
     return max(380, n * bw + (n - 1) * chain_gap(edges) + 2 * PAD)
 
 
-def chain(order, nodes, edges, caption, links=None):
+def chain(order, nodes, edges, caption, links=None, clusters=None):
     """graph のうち一直線のものを横に並べる。矢印の言葉は矢印の上に置く。
     横一列で FIG_W を超えるなら 2 段に折り返し、段をまたぐ矢印の言葉は折り返しの横線に置く。"""
     gap = chain_gap(edges)
@@ -590,26 +620,41 @@ def chain(order, nodes, edges, caption, links=None):
     bw = round(min(200, max(CHAIN_BW, max(text_w(n) for n in order) / 2 + 24)))
     most = max(1, int((FIG_W - 2 * PAD + gap) // (bw + gap)))
     per = -(-len(order) // -(-len(order) // most))
+    idx = {n: i for i, n in enumerate(order)}
+    cluster_spans = []
+    for title, names in (clusters or ()):
+        positions = sorted(idx[n] for n in names)
+        lo, hi = positions[0], positions[-1]
+        for k in range(lo, hi + 1):
+            if order[k] not in names:
+                raise ValueError(f'graph の枠「{title}」の中に枠外の箱「{order[k]}」が入る — 枠の箱を隣り合わせる')
+        if lo // per != hi // per:
+            return None   # 段をまたぐ枠は縦積みの graph に任せる
+        cluster_spans.append((title, lo, hi))
     width = chain_width(per, edges, bw)
     left = (width - per * bw - (per - 1) * gap) / 2
-    body, y = [], PAD
+    body, frames, y = [], [], PAD
     if caption:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
         body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
         y += 18 + LINE_H * len(caption_lines)
+    if cluster_spans:
+        y += 22
     names = [wrap(n, bw - 16, split_long=True) for n in order]
     labels = {(a, b): (wrap(label, gap - 10, split_long=True), key) for a, b, label, key in edges}
     bh = max(46, max(map(len, names)) * LINE_H + 22,
              max(len(lines_) for lines_, _ in labels.values()) * LINE_H * 2 + 12)
+    row_y = {0: y}
     for i, (n, lines_) in enumerate(zip(order, names)):
         col = i % per
         if i and not col:   # 段を折り返す: 前の段の最後の箱から下りて、この段の最初の箱へ
             label, key = labels[(order[i - 1], n)]
             label = wrap(' '.join(label), width - 2 * PAD) if label != [''] else []
-            row_gap = 40 + len(label) * LINE_H
+            row_gap = 40 + len(label) * LINE_H + (24 if cluster_spans else 0)
             x_end, x_start = left + (per - 1) * (bw + gap) + bw / 2, left + bw / 2
             mid = y + bh + row_gap / 2
             y += bh + row_gap
+            row_y[i // per] = y
             part = (f'<polyline points="{x_end:.0f},{mid - row_gap / 2 + 2:.0f} {x_end:.0f},{mid:.0f} '
                     f'{x_start:.0f},{mid:.0f} {x_start:.0f},{y - 6:.0f}"/>' + arrow_head(x_start, mid, x_start, y - 6))
             if label:
@@ -626,8 +671,15 @@ def chain(order, nodes, edges, caption, links=None):
             if label != ['']:
                 part += text_el(x - gap / 2, cy - 6 - len(label) * LINE_H / 2, label, cls='edge-label')
             body.append(f'<g class="key">{part}</g>' if key else f'<g>{part}</g>')
+    for title, lo, hi in cluster_spans:
+        ry = row_y[lo // per]
+        x0 = left + (lo % per) * (bw + gap) - 8
+        x1 = left + (hi % per) * (bw + gap) + bw + 8
+        frames.append(f'<g class="cluster"><rect x="{x0:.0f}" y="{ry - 24:.0f}" width="{x1 - x0:.0f}" '
+                      f'height="{bh + 32:.0f}" rx="10"/>' + text_el(x0 + 8, ry - 11, [title], anchor='start', cls='sub') + '</g>')
+    bottom_pad = PAD + (8 if cluster_spans else 0)
     description = '。'.join(f'{a} → {b}' + (f' ({label})' if label else '') for a, b, label, _ in edges)
-    return svg(y + bh + PAD, body, f'{caption}。{description}' if caption else description, width)
+    return svg(y + bh + bottom_pad, frames + body, f'{caption}。{description}' if caption else description, width)
 
 
 # 状態の語から升の見た目を決める。上から順に当てる (「未完了」は未)
@@ -754,32 +806,55 @@ def grid(code: str) -> str:
         '<svg ', '<svg class="grid" ', 1)
 
 
+def _focus_token(s: str):
+    """compare の焦点印: !! は悪化・要対応 (赤 !)、! は改善の焦点 (緑 ✓)。"""
+    s = s.strip()
+    if s.startswith('!!'):
+        return 'bad', s[2:].strip()
+    if s.startswith('!'):
+        return 'good', s[1:].strip()
+    return '', s
+
+
 def compare(code: str) -> str:
     """変更の前後。1 行が 1 観点で「観点 | 前 -> 後」。矢印の無い行は変化なしとして 1 つの箱にまとめる。"""
     caption, lines = split_caption(code)
     rows = []
+    heads = ('前', '後')
     for line in lines:
+        if line.startswith('@列'):
+            parts = [p.strip() for p in line[2:].lstrip(':： ').split('|')]
+            if len(parts) != 2 or not all(parts):
+                raise ValueError(f'compare の列見出しは「@列 前 | 後」の形で 2 つ書く: {line}')
+            heads = (parts[0], parts[1])
+            continue
         name, sep, value = line.partition('|')
-        if not sep or not name.strip() or not value.strip():
+        name_focus, clean_name = _focus_token(name)
+        if not sep or not clean_name or not value.strip():
             raise ValueError(f'compare の行は「観点 | 前 -> 後」の形で書く: {line}')
         before, arrow, after = unify_arrows(value).partition('->')
         if not arrow:   # 「観点 | 前 | 後」と表のように書いた行も前後として読む (読まないと「|」が文字のまま残る)
             before, arrow, after = value.partition('|')
-        key, after = key_name(after) if arrow else (False, '')
+        after_focus, after = _focus_token(after) if arrow else ('', '')
+        focus = 'bad' if 'bad' in (name_focus, after_focus) else ('good' if (name_focus or after_focus) else '')
         if arrow and not (before.strip() and after):
             raise ValueError(f'compare の前か後が空: {line} — 無いものは「なし」と書く')
         if '->' in after or '|' in after:
             raise ValueError(f'compare の行に値が 3 つ以上ある: {line} — 「観点 | 前 -> 後」の 2 つにし、途中の段階は flow で描く')
-        rows.append((name.strip(), before.strip(), after, key))
+        rows.append((clean_name, before.strip(), after, focus))
     if not rows:
         raise ValueError('compare の図に行が無い')
     if len(rows) > MAX_BOXES:
         raise ValueError(f'compare は {MAX_BOXES} 行まで ({len(rows)} 行) — 変わる観点に絞る')
-    check_red(sum(r[3] for r in rows))
+    check_red(sum(bool(r[3]) for r in rows))
     changed = [r for r in rows if r[2]]
     lone = len(changed) == 1 and not changed[0][3]
-    # 390px 幅のシートでも、修正前と修正後が同じ画面に入る幅に収める。
-    width, label_w, mid = min(FIG_W, 448), 96, 32
+    # 短い文では 390px 幅のシートに収まる 448px に保ち、長い説明があるときだけ最大 560px まで広げて縦伸びを抑える
+    longest = max((max(text_w(b), text_w(a)) for _, b, a, _ in rows if a), default=0)
+    longest_name = max((text_w(n) for n, *_ in rows), default=0)
+    label_w, mid = (min(116, max(96, round(longest_name / 2 + 20))) if longest > 240 else 96), 32
+    want_col = min(192, longest / 2 + 24) if longest > 240 else 144
+    width = min(FIG_W, 560, max(448, round(2 * PAD + label_w + 2 * want_col + mid)))
     col = (width - 2 * PAD - label_w - mid) / 2
     left, right = PAD + label_w, PAD + label_w + col + mid
     body, y = [], PAD
@@ -787,15 +862,15 @@ def compare(code: str) -> str:
         caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
         body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
         y += 18 + LINE_H * len(caption_lines)
-    body.append(text_el(left + col / 2, y + 10, ['前'], cls='head'))
-    body.append(text_el(right + col / 2, y + 10, ['後'], cls='head'))
+    body.append(text_el(left + col / 2, y + 10, [heads[0]], cls='head'))
+    body.append(text_el(right + col / 2, y + 10, [heads[1]], cls='head'))
     y += 30
 
     def box(x, w, h, lines_, cls):
         return (f'<g class="{cls}"><rect x="{x:.0f}" y="{y:.0f}" width="{w:.0f}" height="{h:.0f}" rx="8"/>'
                 + text_el(x + w / 2, y + h / 2, lines_) + '</g>')
 
-    for name, before, after, key in rows:
+    for name, before, after, focus in rows:
         names = wrap(name, label_w - 12, split_long=True)
         olds = wrap(before, (col if after else col * 2 + mid) - 20, split_long=True)
         news = wrap(after, col - 20, split_long=True) if after else []
@@ -806,7 +881,8 @@ def compare(code: str) -> str:
             body.append(box(left, col, h, olds, 'old'))
             body.append(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
                         + arrow_head(x0, cy, x1, cy) + '</g>')
-            body.append(box(right, col, h, news, 'changed' if key or lone else 'after'))
+            after_cls = 'key' if focus == 'bad' else ('changed' if focus == 'good' or lone else 'after')
+            body.append(box(right, col, h, news, after_cls))
         else:
             body.append(box(left, col * 2 + mid, h, [f'{olds[0]} (変化なし)'] if len(olds) == 1 else olds + ['(変化なし)'], 'same'))
         y += h + 10

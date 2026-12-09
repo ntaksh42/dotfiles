@@ -618,7 +618,7 @@ def render_body(src: str, prev=None, ctx=None):
     elif gone:
         body.append(gone)
     ctx.update(decisions=n_dec, state=parse_title(sections[0][1])[1], concl=concl)
-    words = ' '.join([concl] + [t for t, _ in sections[1:]])
+    words = concl + '\n' + ' '.join(t for t, _ in sections[1:])
     return '\n'.join(body), concl, toc, words
 
 
@@ -629,19 +629,28 @@ SUGGESTIONS = [
     ('graph', re.compile(r'再試行|リトライ|繰り返|ループ|差し戻|やり直'), '戻る・繰り返す動きがある。graph の戻り矢印 (循環は点線) で描ける'),
     ('timeline', re.compile(r'(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)(?:.|\n)*?(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)(?:.|\n)*?(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)'), '時刻の並びがある。timeline で経過を描ける'),
     ('quad', re.compile(r'(?=.*(?:効果|価値|影響))(?=.*(?:手間|工数|コスト|負担))', re.S), '効果と手間のような 2 軸の比較がある。quad で案を置ける'),
+    ('grid', re.compile(r'(?=.*(?:確認済み|対応済み|完了|通過))(?=.*(?:未確認|未検証|未対応|未実施))', re.S), '済みと未了が混ざる一覧がある。grid で状態の抜けを見渡せる'),
     ('sequence', re.compile(r'応答|リクエスト|呼び出し|送信'), '誰が誰に何を送るかの話がある。sequence で描ける'),
     ('compare', re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後'), '前後の比較がある。compare で描ける'),
 ]
+PLAIN_ONE_ROW_FLOW = re.compile(r'^```flow\s*\n(?:#[^\n]*\n|\s*\n)*([^\n]+)\n\s*```', re.M)
 
 
 def suggest_figure(src: str):
-    """図が 1 枚も無い本文に、記法で描けそうな形があれば 1 つだけ勧める。図が要るかは書き手が決める。"""
-    if FIGURE_FENCE.search(src):
-        return None
+    """図が無い本文や、比較の無い 1 段 flow だけの本文に、より合う記法があれば 1 つだけ勧める。"""
+    fences = FIGURE_FENCE.findall(src)
     prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
-    for kind, pattern, hint in SUGGESTIONS:
-        if pattern.search(prose):
-            return f'図の提案: {hint} (読み手が図で拾えるときだけ。references/figures/{kind}.md)'
+    if not fences:
+        for kind, pattern, hint in SUGGESTIONS:
+            if pattern.search(prose):
+                return f'図の提案: {hint} (読み手が図で拾えるときだけ。references/figures/{kind}.md)'
+        return None
+    if len(fences) == 1:
+        m = PLAIN_ONE_ROW_FLOW.search(src)
+        if m and not re.match(r'^[^:：]{1,16}[:：]', m.group(1).strip()):
+            for kind, pattern, hint in SUGGESTIONS:
+                if kind in ('timeline', 'quad', 'grid') and pattern.search(prose):
+                    return f'図の提案: 1 段の flow より {kind} が合う可能性 — {hint} (references/figures/{kind}.md)'
     return None
 
 
@@ -663,10 +672,14 @@ def choose_layout(body_html: str) -> str:
 
 
 def infer_kind(words: str) -> str:
-    """タイトルと見出しの語から種別を決める。KIND_RULES の上から順に見て、最初に当たったもの。"""
-    for kind, pattern in KIND_RULES:
-        if re.search(pattern, words, flags=re.I):
-            return kind
+    """タイトルと見出しの語から種別を決める。まずタイトル (1 行目) を見、当たらなければ見出しを見る。"""
+    title, _, headings = words.partition('\n')
+    for target in (title, headings):
+        if not target:
+            continue
+        for kind, pattern in KIND_RULES:
+            if re.search(pattern, target, flags=re.I):
+                return kind
     return 'investigation'
 
 
@@ -757,6 +770,7 @@ SHEET_JS = """<script>
   // シートの仕掛け: コピー (要判断の返答・まとめての返答・対応案の依頼・コード) と、印刷時の畳みの展開。
   // クリップボードが使えない枠では選択して execCommand に戻る
   (function () {
+    try { if (window.parent !== window) document.documentElement.classList.add('embedded'); } catch (e) {}
     function copy(text, btn) {
       var done = function () { var t = btn.textContent; btn.textContent = 'コピーした'; setTimeout(function () { btn.textContent = t; }, 1400); };
       var fallback = function () {
@@ -798,9 +812,19 @@ SHEET_JS = """<script>
       img.addEventListener('error', function () { done(null); });
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
     }
-    document.querySelectorAll('.figure > svg, .lead > svg').forEach(function (svg) {
+    var figButtons = [];
+    function placeFigButtons() {
+      figButtons.forEach(function (pair) {
+        var host = pair[0], svg = pair[1], btn = pair[2];
+        var gap = host.classList.contains('lead') ? Math.max(0, (host.clientWidth - svg.getBoundingClientRect().width) / 2) : 0;
+        btn.style.right = Math.round(gap + 6) + 'px';
+      });
+    }
+    document.querySelectorAll('.figure > svg, .lead > svg, .sequence-scroll > svg').forEach(function (svg) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'copy fig-copy'; b.textContent = '画像をコピー';
-      svg.parentNode.appendChild(b);
+      var host = svg.closest('.figure, .lead') || svg.parentNode;
+      host.appendChild(b);
+      figButtons.push([host, svg, b]);
       b.addEventListener('click', function () {
         figurePng(svg, function (blob) {
           var t = b.textContent, say = function (m) { b.textContent = m; setTimeout(function () { b.textContent = t; }, 1400); };
@@ -812,6 +836,8 @@ SHEET_JS = """<script>
         });
       });
     });
+    placeFigButtons();
+    window.addEventListener('resize', placeFigButtons);
     // 案の行を押す (Enter・Space でも) と、その問いの中で選んだ案が入れ替わる
     function pick(choice) {
       choice.parentNode.querySelectorAll('.choice').forEach(function (c) { c.classList.remove('picked'); c.setAttribute('aria-checked', 'false'); });
@@ -918,11 +944,11 @@ def wrap(body, concl, toc, layout, meta, ctx=None, kind='investigation', sid=Non
                          + (MERMAID if 'class="mermaid"' in body else '') + SHEET_JS))
 
 
-def build(src: str, meta: str, layout=None, prev=None):
+def build(src: str, meta: str, layout=None, prev=None, kind=None):
     """本文から HTML を作る。layout を省くと choose_layout() で決める。"""
     ctx = {}
     body, concl, toc, words = render_body(src, prev, ctx)
-    return wrap(body, concl, toc, layout or choose_layout(body), meta, ctx, infer_kind(words))
+    return wrap(body, concl, toc, layout or choose_layout(body), meta, ctx, kind or infer_kind(words))
 
 
 def repo_name():
@@ -1081,6 +1107,7 @@ def main():
     ap.add_argument('--name', help='scratch に置くファイル名の頭 (英数字とハイフン)')
     ap.add_argument('--out', help='保存先を決め打ちする (このときは他の場所へ書かない)')
     ap.add_argument('--meta', help='タイトル上の小さな行 (省略時は REPORT · 種別 · 番号 · 日付 · リポジトリ名)')
+    ap.add_argument('--kind', choices=list(KINDS), help='レポートの種別を上書きする (省略時はタイトルと見出しから決める)')
     ap.add_argument('--save', action='store_true', help='ユーザーが保存を頼んだとき。シートでも output-config.toml の保存先へ残す')
     ap.add_argument('--no-render', action='store_true', help='ヘッドレスのブラウザでの描画検査 (scripts/render-check.py) を省く')
     a = ap.parse_args()
@@ -1097,7 +1124,7 @@ def main():
     except InputError as e:
         say(f'new-sheet: 書式の誤り — {e}\n  書式は references/sheet-input.md')
         sys.exit(2)
-    layout, kind = choose_layout(body), infer_kind(words)
+    layout, kind = choose_layout(body), (a.kind or infer_kind(words))
     paths = plan_paths(layout, kind, a.out, a.name, a.save)
     kept = paths[0] if (layout == 'detail' or a.save) and not a.out else None
     sid = sheet_id(concl, a.name, kept.relative_to(base).with_suffix('').as_posix() if kept else None)
@@ -1119,7 +1146,8 @@ def main():
     render_warns, shots, skipped = [], [], None
     if not errors and not a.no_render:
         try:
-            render_warns, shots, skipped = load_module('sheet_render_check', RENDER_CHECK).check(paths[0])
+            render_warns, shots, skipped = load_module('sheet_render_check', RENDER_CHECK).check(
+                paths[0], need_shots=(layout == 'detail'))
         except OSError as exc:
             skipped = f'ブラウザの起動・描画・後片付けでエラーが発生した ({exc})'
         warns = warns + render_warns

@@ -86,8 +86,11 @@ def remove_profiles(path):
         time.sleep(0.1)
 
 
-def check(path):
-    """(警告の一覧, スクリーンショットの一覧, 省いた理由) を返す。省いたときは理由だけが入る。"""
+def check(path, need_shots=True):
+    """(警告の一覧, スクリーンショットの一覧, 省いた理由) を返す。省いたときは理由だけが入る。
+
+    need_shots=False のときは、まず DOM 計測の 2 プロセスだけを走らせ、警告が出たときだけ画面を撮る。
+    """
     if os.environ.get('VISUAL_EXPLAIN_RENDER') == 'off':
         return [], [], 'VISUAL_EXPLAIN_RENDER=off'
     browser = find_browser()
@@ -100,13 +103,16 @@ def check(path):
         s.unlink(missing_ok=True)   # 前回の写真を今回のものと取り違えない
     tmp = tempfile.mkdtemp(prefix='ve-render-')
     try:
-        # 4 回の起動は並べて走らせる (別々のプロファイルが要る)。dump-dom は読み込み後のスクリプトを待たせる
+        # まず計測の 2 起動だけを並べて走らせる。通常のシートで崩れが無ければ撮影の 2 起動を省ける
         procs = [
             launch(browser, PHONE, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/a'),
-            launch(browser, DESKTOP, [f'--screenshot={shots[0]}'], url, f'{tmp}/b'),
-            launch(browser, PHONE, [f'--screenshot={shots[1]}'], url, f'{tmp}/c'),
             launch(browser, DESKTOP, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/e'),
         ]
+        if need_shots:
+            procs += [
+                launch(browser, DESKTOP, [f'--screenshot={shots[0]}'], url, f'{tmp}/b'),
+                launch(browser, PHONE, [f'--screenshot={shots[1]}'], url, f'{tmp}/c'),
+            ]
         outs = []
         for p in procs:
             try:
@@ -124,22 +130,39 @@ def check(path):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-        wide = measured(outs[3])
+        wide = measured(outs[1])
+        warns = []
+        if data is not None:
+            warns = [
+                (f'描画: 図 {b["fig"]} の「{b["text"]}」が図の枠から {b["over"]}px はみ出す — 言葉か図の幅を見直す'
+                 if b.get('clip') else
+                 f'描画: 図 {b["fig"]} の「{b["text"]}」が箱から {b["over"]}px はみ出す — 箱の言葉を短くする')
+                for b in data.get('boxes', [])
+            ]
+            for s in data.get('scales', []):
+                if s['scale'] < MIN_SCALE - 0.01:
+                    warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px で図 {s["fig"]} が {s["scale"]:.0%} に縮み、文字が'
+                                 f' {14 * s["scale"]:.0f}px になる — 図を {FIG_W}px 以内で描く (横に並ぶ箱を減らすか縦に積む)')
+            if data.get('pageOverflow'):
+                warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px でページが横に {data["pageOverflow"]}px はみ出す — 長いコードや表を確かめる')
+            if wide and wide.get('firstFigureBottom', 0) > wide.get('height', DESKTOP[1]):
+                warns.append(f'描画: 冒頭の図の下端が {wide["firstFigureBottom"]}px で、最初の画面 ({wide["height"]}px) に収まらない'
+                             ' — 図の行を減らすか、図を分けて残りを自由な節へ移す')
+            if warns and not need_shots:
+                shot_procs = [
+                    launch(browser, DESKTOP, [f'--screenshot={shots[0]}'], url, f'{tmp}/b'),
+                    launch(browser, PHONE, [f'--screenshot={shots[1]}'], url, f'{tmp}/c'),
+                ]
+                for sp in shot_procs:
+                    try:
+                        sp.communicate(timeout=TIMEOUT)
+                    except subprocess.TimeoutExpired:
+                        sp.kill()
+                        sp.wait()
     finally:
         remove_profiles(tmp)
     if data is None:
         return [], [], 'ブラウザから測定結果を受け取れなかった'
-    warns = [f'描画: 図 {b["fig"]} の「{b["text"]}」が箱から {b["over"]}px はみ出す — 箱の言葉を短くする'
-             for b in data.get('boxes', [])]
-    for s in data.get('scales', []):
-        if s['scale'] < MIN_SCALE - 0.01:
-            warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px で図 {s["fig"]} が {s["scale"]:.0%} に縮み、文字が'
-                         f' {14 * s["scale"]:.0f}px になる — 図を {FIG_W}px 以内で描く (横に並ぶ箱を減らすか縦に積む)')
-    if data.get('pageOverflow'):
-        warns.append(f'描画: 幅 {data.get("width", PHONE[0])}px でページが横に {data["pageOverflow"]}px はみ出す — 長いコードや表を確かめる')
-    if wide and wide.get('firstFigureBottom', 0) > wide.get('height', DESKTOP[1]):
-        warns.append(f'描画: 冒頭の図の下端が {wide["firstFigureBottom"]}px で、最初の画面 ({wide["height"]}px) に収まらない'
-                     ' — 図の行を減らすか、図を分けて残りを自由な節へ移す')
     return warns, [s for s in shots if s.exists()], None
 
 

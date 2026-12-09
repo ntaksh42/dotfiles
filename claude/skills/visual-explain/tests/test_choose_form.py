@@ -22,6 +22,11 @@ class ChooseFormTest(unittest.TestCase):
         for q in ('ほかに改善ネタはない？', 'コマンドの一覧がほしい', '手順を教えて', '何がある？'):
             self.assertEqual(cf.choose(q, chars=50)[0], '報告シート', q)
 
+    def test_single_command_question_stays_in_chat(self):
+        for q in ('どのコマンドを使えばいい？', '今いるディレクトリを表示するコマンド名だけ教えて', '実行するコマンドは？'):
+            self.assertEqual(cf.choose(q, chars=60, lines=1)[0], '会話', q)
+        self.assertEqual(cf.choose('復旧の手順と実行するコマンドは？', chars=60)[0], '報告シート')
+
     def test_list_word_with_one_item_stays_in_chat(self):
         for q in ('他に設定ファイルある？', 'テスト通った？まとめて'):
             form, reason = cf.choose(q, items=1, chars=60, lines=1)

@@ -23,8 +23,8 @@ claude plugin eval claude/skills --ablation none --no-publish --tag visual-expla
 claude plugin eval claude/skills --case japanese-trigger-shorter-prose --ablation none --runs 1 --no-publish
 ```
 
-visual-explain には、未知の言い回しを使う holdout ケース（`--tag holdout`）と、出力の形を見るケース（`--tag visual-explain-output`）もある。出力のケースは HTML への書き込みを `tool_used: Write` で、最終応答の形を `llm` の grader で採点する。HTML の中身、ブラウザでの表示、承認後の動作は検査しない。実行には Write の許可が要る。
+visual-explain には、未知の言い回しを使う holdout ケース（`--tag holdout`）と、出力の形を見るケース（`--tag visual-explain-output`）もある。出力のケースは `new-sheet.py` による HTML 生成や Write の有無を `tool_used` で、最終応答の形を `llm` の grader で採点する。HTML の中身、ブラウザでの表示、承認後の動作は検査しない。実行には Write と Bash の許可が要る。
 
 ```powershell
-claude plugin eval claude/skills --ablation none --no-publish --tag visual-explain-output --allow-tools Write
+claude plugin eval claude/skills --ablation none --no-publish --tag visual-explain-output --allow-tools Write,Bash
 ```

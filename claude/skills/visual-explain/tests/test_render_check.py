@@ -130,10 +130,18 @@ class BrowserTest(unittest.TestCase):
             page = ns.build(OVERFLOW, 'test')
             path = Path(tmp) / 'overflow.html'
             path.write_text(page, encoding='utf-8')
-            warns, shots, skipped = rc.check(path)
+            warns, shots, skipped = rc.check(path, need_shots=False)
         self.assertIsNone(skipped)
         self.assertTrue(any('はみ出す' in w for w in warns), warns)
         self.assertEqual(len(shots), 2)
+
+    def test_detects_text_clipping_viewbox(self):
+        clipped = sheet('```svg', '<svg viewBox="0 0 240 80" xmlns="http://www.w3.org/2000/svg"><g class="key"><line x1="10" y1="40" x2="100" y2="40"/><text x="160" y="45">枠の右端からはみ出す長い文字</text></g></svg>', '```')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'clipped.html'
+            path.write_text(ns.build(clipped, 'test'), encoding='utf-8')
+            warns, _, _ = rc.check(path, need_shots=False)
+        self.assertTrue(any('図の枠から' in w for w in warns), warns)
 
     def test_first_figure_must_fit_first_screen(self):
         tall = sheet('```svg', '<svg viewBox="0 0 600 1600" xmlns="http://www.w3.org/2000/svg"><g class="key"><rect x="10" y="10" width="100" height="40"/></g></svg>', '```')

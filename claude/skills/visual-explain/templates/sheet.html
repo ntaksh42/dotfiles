@@ -6,16 +6,23 @@
 <title>{{TAB_TITLE}}</title>
 <style>
 :root{
-  --ag-ink:var(--foreground,#212529);--ag-muted:var(--muted-foreground,#64707C);
-  --ag-line:var(--border,#DEE2E6);--ag-paper:var(--background,#FFFFFF);
-  --ag-dim:var(--muted,#F6F8FA);--ag-link:var(--primary,#2563EB);
-  --ag-red:#DC2626;--ag-red-bg:rgba(220,38,38,.12);
-  --ag-amber:#B45309;--ag-amber-dot:#D97706;--ag-amber-bg:rgba(217,119,6,.10);
-  --ag-green:#15803D;--ag-green-bg:rgba(22,163,74,.12)}
-@media (prefers-color-scheme:dark){:root{--ag-ink:var(--foreground,#E6E8EB);--ag-muted:var(--muted-foreground,#9AA4AE);--ag-line:var(--border,#343A40);--ag-paper:var(--background,#16181B);--ag-dim:var(--muted,#22262A);--ag-link:var(--primary,#6EA0FF);--ag-red:#F87171;--ag-amber:#FBBF24;--ag-green:#4ADE80}}
+  color-scheme:light dark;
+  --ag-ink:var(--foreground,light-dark(#212529,#E6E8EB));--ag-muted:var(--muted-foreground,light-dark(#64707C,#9AA4AE));
+  --ag-line:var(--border,light-dark(#DEE2E6,#343A40));--ag-paper:var(--background,light-dark(#FFFFFF,#16181B));
+  --ag-dim:var(--muted,light-dark(#F6F8FA,#22262A));--ag-link:var(--primary,light-dark(#2563EB,#6EA0FF));
+  --ag-red:light-dark(#DC2626,#F87171);--ag-red-bg:rgba(220,38,38,.12);
+  --ag-amber:light-dark(#B45309,#FBBF24);--ag-amber-dot:#D97706;--ag-amber-bg:rgba(217,119,6,.10);
+  --ag-green:light-dark(#15803D,#4ADE80);--ag-green-bg:rgba(22,163,74,.12)}
+@supports not (color:light-dark(#000,#fff)){
+  :root{--ag-ink:var(--foreground,#212529);--ag-muted:var(--muted-foreground,#64707C);--ag-line:var(--border,#DEE2E6);--ag-paper:var(--background,#FFFFFF);--ag-dim:var(--muted,#F6F8FA);--ag-link:var(--primary,#2563EB);--ag-red:#DC2626;--ag-amber:#B45309;--ag-green:#15803D}
+  @media (prefers-color-scheme:dark){:root{--ag-ink:var(--foreground,#E6E8EB);--ag-muted:var(--muted-foreground,#9AA4AE);--ag-line:var(--border,#343A40);--ag-paper:var(--background,#16181B);--ag-dim:var(--muted,#22262A);--ag-link:var(--primary,#6EA0FF);--ag-red:#F87171;--ag-amber:#FBBF24;--ag-green:#4ADE80}}
+}
 *{box-sizing:border-box}
 /* Segoe UI を和文フォントより先に置く: Yu Gothic と Meiryo はバックスラッシュを ¥ で描くため、英数字だけ Segoe UI に任せる */
 body{--st:var(--ag-line);background:var(--ag-paper);color:var(--ag-ink);font-family:'IBM Plex Sans JP','Segoe UI','Hiragino Kaku Gothic ProN','Yu Gothic UI','Meiryo',sans-serif;font-size:15px;line-height:1.8;margin:0;padding:20px 24px 32px;border-top:5px solid var(--st)}
+/* Orca のインライン枠 (iframe) では会話本文と左端をそろえるため、左右の余白と中央寄せを外す */
+.embedded body{padding:10px 0 20px}
+.embedded main{max-width:none}
 /* 状態の色をページ上端の帯に出す: 要判断は琥珀、要対応・未完了は赤、対応不要は灰。開いた瞬間に読み手がすることが分かる */
 body:has(h1 .state.ask){--st:var(--ag-amber-dot)}
 body:has(h1 .state.act){--st:var(--ag-red)}
@@ -39,20 +46,23 @@ h1{font-size:28px;line-height:1.45;font-weight:700;margin:10px 0 14px;letter-spa
 .points li{margin:3px 0;padding-left:1.2em;position:relative}
 .points li::before{content:"";position:absolute;left:.15em;top:.78em;width:6px;height:6px;border-radius:1px;background:var(--ag-muted)}
 h2{font-size:17px;color:var(--ag-ink);font-weight:700;margin:32px 0 10px}
-svg{display:block;margin:14px 0 4px;max-width:100%;height:auto}
+svg{--fig-bg:var(--ag-paper);display:block;margin:14px 0 4px;max-width:100%;height:auto}
 /* 冒頭の図は地を敷いて「図」として区切る。狭い画面で縮めきれない図は、ページではなくこの枠を横にスクロールさせる */
-.lead{overflow-x:auto;margin:18px 0 6px}
-.lead>svg{background:var(--ag-dim);border-radius:10px;margin:0 auto}
+.lead{--fig-bg:var(--ag-dim);overflow-x:auto;margin:18px 0 6px}
+.lead>svg{--fig-bg:var(--ag-dim);background:var(--ag-dim);border-radius:10px;margin:0 auto}
 svg text{fill:var(--ag-ink);font-size:14px}
 svg .sub{fill:var(--ag-muted);font-size:12px}
 svg polyline{stroke:var(--ag-muted);fill:none;stroke-width:1.5}
 svg .key polyline{stroke:var(--ag-red);stroke-width:3}
-svg .edge-label{font-size:12.5px;paint-order:stroke;stroke:var(--ag-paper);stroke-width:5px;stroke-linejoin:round}
-/* compare: 前は点線の枠と薄い文字 (取り消し線は読めなくなるので引かない)。後は普通の文字で、焦点 (!) の 1 行だけ緑 */
+svg .edge-label{font-size:12.5px;paint-order:stroke;stroke:var(--fig-bg,var(--ag-paper));stroke-width:5px;stroke-linejoin:round}
+/* compare と 2 段 flow: 前は点線の枠と薄い文字、期待は落ち着いた実線、改善の焦点 (!) は緑 */
 svg .old rect{stroke-dasharray:5 4}
 svg .old text{fill:var(--ag-muted)}
+svg .expected rect{stroke:var(--ag-ink)}
 svg .after rect{stroke:var(--ag-muted)}
-svg .changed rect{stroke:var(--ag-green);stroke-width:3;fill:var(--ag-green-bg)}
+svg .changed rect,svg .changed line{stroke:var(--ag-green)}
+svg .changed rect{stroke-width:3;fill:var(--ag-green-bg)}
+svg .changed line{stroke-width:3}
 svg .changed text{fill:var(--ag-green);font-weight:700}
 /* 数字は太く大きく。要点の箱には色以外の印 (! と ✓) も付ける */
 svg .num{font-weight:800;font-size:16px}
@@ -81,7 +91,7 @@ svg .bar{fill:var(--ag-muted);stroke:none}
 /* 戻りの矢印・枠・基準線・2 軸の図 */
 svg .back polyline{stroke-dasharray:5 4}
 svg .cluster rect{stroke:var(--ag-line);stroke-dasharray:2 4;fill:none}
-svg .halo{paint-order:stroke;stroke:var(--ag-paper);stroke-width:5px;stroke-linejoin:round}
+svg .halo{paint-order:stroke;stroke:var(--fig-bg,var(--ag-paper));stroke-width:6px;stroke-linejoin:round}
 svg .ref line{stroke:var(--ag-ink);stroke-dasharray:4 3;stroke-width:1.5}
 svg .frame rect,svg .frame line{stroke:var(--ag-line)}
 svg circle.dot{fill:var(--ag-muted);stroke:none}
@@ -151,6 +161,8 @@ p code,li code,td code{background:var(--ag-dim);border:1px solid var(--ag-line);
 blockquote{border-left:3px solid var(--ag-muted);background:var(--ag-dim);border-radius:0 6px 6px 0;padding:8px 14px;font-size:14px}
 .figure,.lead{position:relative}
 .figure,pre.mermaid{background:transparent;border:1px solid var(--ag-line);border-radius:8px;padding:14px;overflow-x:auto;margin:14px 0}
+.figure:not(.sequence-figure){max-width:680px;margin:14px auto}
+main>.sequence-figure{--fig-bg:var(--ag-dim);background:var(--ag-dim);border:0}
 .figure svg,pre.mermaid svg{margin:0 auto}
 .sequence-figure{margin:14px 0}
 .sequence-scroll{overflow-x:auto}
@@ -255,6 +267,7 @@ table.index td:first-child{white-space:nowrap;font-family:'IBM Plex Mono',Consol
 if (location.hash === '#render-check') addEventListener('load', function () {
   var boxes = [];
   document.querySelectorAll('svg').forEach(function (svg, i) {
+    var vb = svg.viewBox && svg.viewBox.baseVal;
     var rects = Array.prototype.map.call(svg.querySelectorAll('rect'), function (r) { return r.getBBox(); });
     svg.querySelectorAll('text').forEach(function (t) {
       if (t.closest('.badge')) return;
@@ -265,6 +278,11 @@ if (location.hash === '#render-check') addEventListener('load', function () {
       });
       if (host && (b.x < host.x - 1 || b.x + b.width > host.x + host.width + 1))
         boxes.push({ fig: i + 1, text: t.textContent.trim().slice(0, 30), over: Math.round(Math.max(host.x - b.x, b.x + b.width - host.x - host.width)) });
+      else if (vb && vb.width) {
+        var vx = vb.x || 0;
+        if (b.x < vx - 2 || b.x + b.width > vx + vb.width + 2)
+          boxes.push({ fig: i + 1, text: t.textContent.trim().slice(0, 30), over: Math.round(Math.max(vx - b.x, b.x + b.width - (vx + vb.width))), clip: true });
+      }
     });
   });
   // 図の縮み具合 (表示の幅 / 描いた幅)。縮みすぎると文字が読めない大きさになる

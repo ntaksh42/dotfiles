@@ -131,8 +131,8 @@ def check_sheet(html: str):
             warns.append('要点の印 (class="key") が無い — 図の中で要点の要素だけを赤くする')
         for fig in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
             # compare で変わる行が 2 つ以上あり焦点が無いと、どの行も同じ強さになり、どこを見るか分からない
-            if 'class="after"' in fig and 'class="changed"' not in fig:
-                warns.append('compare の図に焦点が無い — いちばん見てほしい行の「後」に ! を付ける (緑になる)')
+            if 'class="after"' in fig and not re.search(r'class="(?:changed|key)"', fig):
+                warns.append('compare の図に焦点が無い — いちばん見てほしい行に ! (悪化・要対応なら !!) を付ける')
             cap = re.search(r'<text\b[^>]*class="cap"[^>]*>(.*?)</text>', fig, flags=re.DOTALL)
             cap_text = htmllib.unescape(re.sub(r'<[^>]+>', '', cap.group(1))).strip() if cap else ''
             if cap_text and re.search(TOPIC_CAPTION, cap_text):
@@ -144,11 +144,20 @@ def check_sheet(html: str):
             errors.append(f'段落・箇条書き {len(long_paras)} 個が {REPORT_PARA_LIMIT} 字超 (最長 {max(long_paras)} 字)。'
                           '文を分けるか短くする。経緯は「## 付録」に畳む')
         title = re.search(r'<h1\b[^>]*>(.*?)</h1>', live, flags=re.DOTALL)
+        n_dec = len(re.findall(r'<section class=["\']decision["\']', live))
         if title:
             state = re.search(r'<span class=["\']state\b[^"\']*["\'][^>]*>(.*?)</span>', title.group(1), flags=re.DOTALL)
             state_text = htmllib.unescape(re.sub(r'<[^>]+>', '', state.group(1))).strip() if state else ''
             if not re.fullmatch(STATE_WORDS, state_text):
                 warns.append(f'状態の語「{state_text}」が決まった語でない — タイトルの先頭に 対応不要 / 要判断 n 件 / 要対応 / 未完了 のどれかを置く')
+            else:
+                dec_match = re.fullmatch(r'要判断\s*(\d+)\s*件', state_text)
+                if dec_match and int(dec_match.group(1)) == 0:
+                    errors.append('状態の語に「要判断 0 件」は使えない — 決めてもらうことが無ければ 対応不要 / 要対応 / 未完了 にする')
+                elif dec_match and int(dec_match.group(1)) != n_dec:
+                    errors.append(f'タイトルは「{state_text}」だが「## 要判断:」が {n_dec} 件 — 件数を合わせる')
+                elif not dec_match and n_dec > 0:
+                    errors.append(f'「## 要判断:」が {n_dec} 件あるのに状態の語が「{state_text}」 — タイトルを「# 要判断 {n_dec} 件 | ...」にする')
             concl = visible_len(title.group(1)) - visible_len(state_text)
         if not is_detail and total > REPORT_PROSE_LIMIT:
             warns.append(f'本文の文章が {total} 字 (目安 {REPORT_PROSE_LIMIT} 字以内)。説明は図のラベルへ移すか、項目を絞る。判断や行動に要る項目は畳まない')

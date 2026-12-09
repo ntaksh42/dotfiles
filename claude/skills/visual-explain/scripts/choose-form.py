@@ -32,6 +32,9 @@ CHAT_DECISIONS = _CHAT['decisions']
 SHEET_KINDS = {'list', 'compare', 'steps', 'commands'}
 REPORT_WORDS = r'HTML\s*(レポート|に(まとめ|して))|レポート(を|に)?(保存|残し|まとめ)|html\s*report'
 LIST_WORDS = r'一覧|比較|手順|コマンド|洗い出|列挙|候補|選択肢|ほかに|他に|何がある|なにがある|どんな.{0,6}(ある|ない)|ネタ|案を|まとめて|教えて.{0,4}(全部|すべて)'
+LIST_WORDS_NO_CMD = r'一覧|比較|手順|洗い出|列挙|候補|選択肢|ほかに|他に|何がある|なにがある|どんな.{0,6}(ある|ない)|ネタ|案を|まとめて|教えて.{0,4}(全部|すべて)'
+SINGLE_COMMAND = re.compile(r'(どの|何の|なんの)コマンド|コマンド(名|1\s*つ|だけ)|実行するコマンドは')
+MULTI_WORDS = re.compile(r'一覧|比較|手順|集|まとめ|全部|すべて|候補|選択肢|洗い出|列挙')
 
 
 def choose(question='', kind='answer', items=None, chars=0, lines=0, decisions=0):
@@ -46,7 +49,8 @@ def choose(question='', kind='answer', items=None, chars=0, lines=0, decisions=0
         return '比較シート', 'UI の配置や画面を見て選ぶ相談。references/comparison-sheet.md を読む'
     if kind in SHEET_KINDS:
         return '報告シート', f'種類が {kind}。長さを見積もらず最初からシートにする'
-    m = re.search(LIST_WORDS, question or '')
+    single_cmd = bool(SINGLE_COMMAND.search(question or '') and not MULTI_WORDS.search(question or ''))
+    m = re.search(LIST_WORDS_NO_CMD if single_cmd else LIST_WORDS, question or '')
     # 一覧を求める語は、答えが 1 項目なら効かせない (「他にある？」→「1 つだけある」はシートにしない)
     if m and (items is None or items >= 2):
         return '報告シート', f'問いに「{m.group(0)}」があり、答えが {items if items is not None else "未見積もりの"} 項目。一覧・比較・手順を求める質問は最初からシートにする'
