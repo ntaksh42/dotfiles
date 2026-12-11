@@ -18,6 +18,23 @@ try {
         (ConvertFrom-Json $out).hookSpecificOutput.hookEventName -eq 'UserPromptSubmit'
     }
 
+    Test-Case 'Created-link installer replaces the shell-form entry with one exec-form entry and keeps others' {
+        $claudeDir = Join-Path $scratch 'created-link'
+        New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
+        $old = @{ hooks = @{ PostToolUse = @(
+            @{ matcher = 'Bash|PowerShell'; hooks = @(@{ type = 'command'; command = 'node "C:/x/.claude/hooks/created-link.mjs"'; timeout = 10 }) },
+            @{ hooks = @(@{ type = 'command'; command = 'node'; args = @('other.mjs') }) }
+        ) } }
+        $old | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $claudeDir 'settings.json')
+        $installer = Join-Path $repo 'tools\Install-CreatedLinkHook.ps1'
+        & $installer -ClaudeDir $claudeDir 6>$null
+        & $installer -ClaudeDir $claudeDir 6>$null
+        $post = @((Get-Content -LiteralPath (Join-Path $claudeDir 'settings.json') -Raw | ConvertFrom-Json).hooks.PostToolUse)
+        $mine = @($post | Where-Object { @($_.hooks.args) -match 'created-link\.mjs$' })
+        $post.Count -eq 2 -and $mine.Count -eq 1 -and $mine[0].matcher -eq 'Bash|PowerShell' -and
+        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\created-link.mjs'))
+    }
+
     Test-Case 'Codex installer registers Stop, PreToolUse, UserPromptSubmit and SessionStart(compact)' {
         $codexDir = Join-Path $scratch 'codex'
         & (Join-Path $repo 'tools\Install-CodexHooks.ps1') -CodexDir $codexDir 6>$null

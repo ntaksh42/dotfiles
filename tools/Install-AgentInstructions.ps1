@@ -14,6 +14,8 @@ foreach ($destination in $destinations) {
         if ((Get-FileHash -LiteralPath $destination).Hash -eq $sourceHash) { continue }
         $backup = "$destination.backup.$([guid]::NewGuid().ToString('N'))"
         Copy-Item -LiteralPath $destination -Destination $backup
+        # 控えは新しい 3 世代だけ残す
+        Get-ChildItem -LiteralPath (Split-Path -Parent "$destination") -Filter "$(Split-Path -Leaf "$destination").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
         Write-Host "Backed up: $backup" -ForegroundColor Gray
     }
     New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
