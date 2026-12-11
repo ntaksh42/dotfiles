@@ -17,6 +17,8 @@ function Write-Config([string]$Path, [string]$Content) {
     New-Item -ItemType Directory -Path $parent -Force | Out-Null
     if (Test-Path -LiteralPath $Path) {
         Copy-Item -LiteralPath $Path -Destination "$Path.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
+        # 控えは新しい 3 世代だけ残す
+        Get-ChildItem -LiteralPath (Split-Path -Parent "$Path") -Filter "$(Split-Path -Leaf "$Path").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
     }
     $temp = Join-Path $parent ('.dotfiles-' + [guid]::NewGuid())
     try {
@@ -113,7 +115,6 @@ try {
     $installed = Join-Path $codexRoot 'dotfiles-mcp'
     New-Item -ItemType Directory -Path $installed -Force | Out-Null
     foreach ($file in @($manifest, $helper)) { Copy-Item -LiteralPath $file -Destination $installed -Force }
-    Write-Host 'Context7 を使うときは Claude Code の /mcp または codex mcp login context7 でサインインしてください。'
 } finally {
     # $staging is a new directory with an absolute path directly under $tempRoot.
     [IO.Directory]::Delete($staging, $true)

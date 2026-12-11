@@ -93,6 +93,8 @@ if ($previous -cne $updated) {
             }
             $backupFile = "$settingsFile.backup.$id"
             [IO.File]::Replace($stagedFile, $settingsFile, $backupFile)
+            # 控えは新しい 3 世代だけ残す
+            Get-ChildItem -LiteralPath (Split-Path -Parent "$settingsFile") -Filter "$(Split-Path -Leaf "$settingsFile").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
             Write-Host "Backed up: $backupFile"
         }
         Write-Host "Updated: $settingsFile"

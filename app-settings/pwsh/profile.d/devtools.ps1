@@ -833,6 +833,8 @@ function Install-DevTools {
                         if ($existed) {
                             $backup = "$($t.Dest).backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
                             Copy-Item -LiteralPath $t.Dest -Destination $backup -Force
+                            # 控えは新しい 3 世代だけ残す
+                            Get-ChildItem -LiteralPath (Split-Path -Parent "$($t.Dest)") -Filter "$(Split-Path -Leaf "$($t.Dest)").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
                             Write-Host "  既存ファイルをバックアップ: $backup" -ForegroundColor Gray
                         }
                         Set-Content -LiteralPath $t.Dest -Value $content -NoNewline -Encoding UTF8

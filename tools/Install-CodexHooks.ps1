@@ -189,6 +189,8 @@ if ($json -cne $before) {
     if ($null -ne $original) {
         $backup = "$configPath.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
         Copy-Item -LiteralPath $configPath -Destination $backup
+        # 控えは新しい 3 世代だけ残す
+        Get-ChildItem -LiteralPath (Split-Path -Parent "$configPath") -Filter "$(Split-Path -Leaf "$configPath").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
         Write-Host "バックアップ $backup"
     }
     [IO.File]::WriteAllText($configPath, $json, $utf8)

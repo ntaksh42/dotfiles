@@ -161,6 +161,8 @@ function Write-DotfilesProfileUpdates {
         if ($update.Exists) {
             $backup = "$dest.backup.$timestamp"
             Copy-Item -LiteralPath $dest -Destination $backup -Force
+            # 控えは新しい 3 世代だけ残す
+            Get-ChildItem -LiteralPath (Split-Path -Parent "$dest") -Filter "$(Split-Path -Leaf "$dest").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
             Write-Host "バックアップ: $backup" -ForegroundColor Gray
         }
         Set-Content -LiteralPath $dest -Value $update.Content -NoNewline -Encoding UTF8
