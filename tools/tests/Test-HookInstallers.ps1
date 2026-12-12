@@ -35,6 +35,22 @@ try {
         (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\created-link.mjs'))
     }
 
+    Test-Case 'Quality installer registers syntax-check and context-hint once each and keeps others' {
+        $claudeDir = Join-Path $scratch 'quality'
+        New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
+        $old = @{ hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = 'node'; args = @('other.mjs') }) }) } }
+        $old | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $claudeDir 'settings.json')
+        $installer = Join-Path $repo 'tools\Install-QualityHooks.ps1'
+        & $installer -ClaudeDir $claudeDir 6>$null
+        & $installer -ClaudeDir $claudeDir 6>$null
+        $hooks = (Get-Content -LiteralPath (Join-Path $claudeDir 'settings.json') -Raw | ConvertFrom-Json).hooks
+        $post = @($hooks.PostToolUse | Where-Object { @($_.hooks.args) -match 'syntax-check\.mjs$' })
+        $stop = @($hooks.Stop)
+        $post.Count -eq 1 -and $post[0].matcher -eq 'Write|Edit|MultiEdit' -and $stop.Count -eq 2 -and
+        @($stop | Where-Object { @($_.hooks.args) -match 'context-hint\.mjs$' }).Count -eq 1 -and
+        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\context-hint.mjs'))
+    }
+
     Test-Case 'Codex installer registers Stop, PreToolUse, UserPromptSubmit and SessionStart(compact)' {
         $codexDir = Join-Path $scratch 'codex'
         & (Join-Path $repo 'tools\Install-CodexHooks.ps1') -CodexDir $codexDir 6>$null
