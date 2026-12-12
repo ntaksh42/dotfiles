@@ -108,12 +108,5 @@ if ($PermissionsOnly) { return }
 
 & (Join-Path $PSScriptRoot '..\tools\Install-AgentInstructions.ps1') -ClaudeDir $ClaudeDir
 
-$envName = 'ENABLE_TOOL_SEARCH'
-if (-not [Environment]::GetEnvironmentVariable($envName, 'User')) {
-    [Environment]::SetEnvironmentVariable($envName, 'true', 'User')
-    $env:ENABLE_TOOL_SEARCH = 'true'
-    Write-Host "$envName configured at user scope."
-}
-
 Write-Host 'Run Install-DevTools to install the skills, hooks, and the mods plugin.'
 Write-Host 'Restart Claude Code for settings changes to take effect.'
