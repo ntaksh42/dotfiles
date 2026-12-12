@@ -80,9 +80,12 @@ function Approve-DotfilesCodexHooks {
             $_.matcher -ceq $registration.Matcher -and $_.timeoutSec -eq 10 -and -not $_.async -and
                 $_.command -cin @($registration.Checks | ForEach-Object { "$commandPrefix$_ $digest" })
         })
-        if ($hooks.Count -ne 3 -or @($hooks.command | Select-Object -Unique).Count -ne 3) {
+        # 同じ check を複数のイベントに登録するので、イベントとコマンドの組で数える
+        $expectedCount = @($registrations.Values | ForEach-Object { $_.Checks }).Count
+        $foundCount = @($hooks | ForEach-Object { "$($_.eventName) $($_.command)" } | Select-Object -Unique).Count
+        if ($hooks.Count -ne $expectedCount -or $foundCount -ne $expectedCount) {
             $warnings = $discovered.data[0].warnings -join ' '
-            throw "Codex did not find all three expected dotfiles hooks. $warnings"
+            throw "Codex found $foundCount of $expectedCount expected dotfiles hooks. $warnings"
         }
 
         $updates = @{}

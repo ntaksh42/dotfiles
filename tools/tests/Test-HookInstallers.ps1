@@ -67,6 +67,62 @@ try {
         (Test-Path -LiteralPath (Join-Path $codexDir 'hooks\compact-reinject.mjs')) -and
         (ConvertFrom-Json $out).hookSpecificOutput.hookEventName -eq 'UserPromptSubmit'
     }
+
+    Test-Case 'Codex installer approves every registered dotfiles hook and fails when one is missing' {
+        $codexDir = Join-Path $scratch 'codex-trust'
+        $binDir = Join-Path $scratch 'codex-bin'
+        New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+        # codex app-server の代役。hooks.json の登録を返し、承認の書き込みを state.json に残す
+        Set-Content -LiteralPath (Join-Path $binDir 'codex.ps1') -Value 'node (Join-Path $PSScriptRoot "server.cjs")'
+        Set-Content -LiteralPath (Join-Path $binDir 'server.cjs') -Value @'
+const fs = require('fs'), path = require('path')
+const home = process.env.CODEX_HOME, sourcePath = path.join(home, 'hooks.json'), statePath = path.join(home, 'state.json')
+const hash = 'sha256:' + 'a'.repeat(64)
+const list = () => {
+  const state = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')) : {}
+  const hooks = []
+  for (const [event, groups] of Object.entries(JSON.parse(fs.readFileSync(sourcePath, 'utf8')).hooks))
+    groups.forEach((g, i) => g.hooks.forEach((h, j) => {
+      const key = event + ':' + i + ':' + j
+      hooks.push({ key, eventName: event[0].toLowerCase() + event.slice(1), matcher: g.matcher ?? null, command: h.command,
+        timeoutSec: h.timeout, async: false, enabled: true, source: 'user', sourcePath, handlerType: 'command',
+        currentHash: hash, trustStatus: state[key] ? 'trusted' : 'untrusted' })
+    }))
+  if (process.env.FAKE_CODEX_DROP) hooks.pop()
+  return { data: [{ hooks, warnings: [] }] }
+}
+require('readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method, params } = JSON.parse(line)
+  if (!id) return
+  let result
+  if (method === 'initialize') result = { codexHome: home }
+  if (method === 'config/read') result = { config: {}, layers: [{ name: { type: 'user', file: path.join(home, 'config.toml') }, version: 'v1' }] }
+  if (method === 'hooks/list') result = list()
+  if (method === 'config/batchWrite') {
+    fs.writeFileSync(statePath, JSON.stringify(params.edits[0].value))
+    result = { status: 'ok' }
+  }
+  console.log(JSON.stringify({ id, result }))
+})
+'@
+        $installer = Join-Path $repo 'tools\Install-CodexHooks.ps1'
+        $oldPath = $env:PATH
+        try {
+            $env:PATH = $binDir + [IO.Path]::PathSeparator + $oldPath
+            & $installer -CodexDir $codexDir -TrustDotfilesHooks 6>$null
+            $env:FAKE_CODEX_DROP = '1'
+            $missingError = $null
+            try { & $installer -CodexDir $codexDir -TrustDotfilesHooks 6>$null } catch { $missingError = $_.Exception.Message }
+        }
+        finally {
+            $env:PATH = $oldPath
+            Remove-Item Env:FAKE_CODEX_DROP -ErrorAction Ignore
+        }
+        $registered = @((Get-Content -LiteralPath (Join-Path $codexDir 'hooks.json') -Raw | ConvertFrom-Json -AsHashtable).hooks.Values | ForEach-Object { $_.hooks })
+        $approved = Get-Content -LiteralPath (Join-Path $codexDir 'state.json') -Raw | ConvertFrom-Json -AsHashtable
+        $approved.Count -eq $registered.Count -and $missingError -match "found $($registered.Count - 1) of $($registered.Count) expected"
+    }
+
     Test-Case 'Antigravity installer preserves other hook groups and is idempotent' {
         $configDir = Join-Path $scratch 'agy config'
         $configPath = Join-Path $configDir 'hooks.json'
