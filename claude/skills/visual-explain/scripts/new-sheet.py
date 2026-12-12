@@ -35,6 +35,12 @@ CHECKER = SKILL_DIR / 'assets' / 'check-sheet.py'
 FIGURES = SKILL_DIR / 'scripts' / 'figures.py'
 RENDER_CHECK = SKILL_DIR / 'scripts' / 'render-check.py'
 CONFIG = SKILL_DIR / 'output-config.toml'
+PAIR_FIGURE = 560    # 広い画面で 2 列に並べる節の、図の幅の上限 (これより広い図は縮んで読みにくい)
+PAIR_TABLE = (8, 3)  # 同じく、表の行数 (見出しを含む) と列数の上限
+PAIR_TEXT = 120      # 同じく、図と表のほかに置ける文字数
+PEEK_AROUND = 3      # 根拠の小窓に出す、指した行の前後の行数
+PEEK_LINES = 30      # 小窓 1 つの行数の上限
+PEEK_COLS = 200      # 小窓の 1 行の文字数の上限
 TABLE_FOLD = 15      # 自由な節の表は、データ行がこの数を超えたら残りを畳む
 STATES = {'要判断': 'ask', '要対応': 'act', '未完了': 'act', '対応不要': ''}
 
@@ -112,18 +118,24 @@ def repo_root() -> Path:
     return Path.cwd()
 
 
-SOURCE_RE = re.compile(r'((?:[A-Za-z]:)?[\w.~/\-]*[\w-]\.\w+):(\d+)(?:-\d+)?')
+SOURCE_RE = re.compile(r'((?:[A-Za-z]:)?[\w.~/\-]*[\w-]\.\w+):(\d+)(?:-(\d+))?')
+
+
+def source_path(token: str):
+    """`path:line` が実在するファイルを指すなら (パス, 照合結果)。そうでなければ (None, None)。"""
+    m = SOURCE_RE.fullmatch(token.strip())
+    if not m:
+        return None, None
+    path = Path(os.path.expanduser(m.group(1)))
+    if not path.is_absolute():
+        path = repo_root() / path
+    return (path, m) if path.is_file() else (None, None)
 
 
 def source_uri(token: str):
     """`path:line` が実在するファイルを指すなら、エディタの該当行を開く URI。そうでなければ None。"""
-    m = SOURCE_RE.fullmatch(token.strip())
-    if not m:
-        return None
-    path = Path(os.path.expanduser(m.group(1)))
-    if not path.is_absolute():
-        path = repo_root() / path
-    if not path.is_file():
+    path, m = source_path(token)
+    if not path:
         return None
     return 'vscode://file/' + urllib.parse.quote(path.resolve().as_posix(), safe='/:') + f':{m.group(2)}'
 
@@ -133,8 +145,43 @@ def source_link(token: str):
     uri = source_uri(token)
     if not uri:
         return None
-    return (f'<a class="src" href="{html.escape(uri)}" title="エディタで開く">'
+    return (f'<a class="src" href="{html.escape(uri)}" data-src="{html.escape(token.strip())}" title="エディタで開く">'
             f'<code>{html.escape(token.strip(), quote=False)}</code></a>')
+
+
+def source_excerpt(token: str):
+    """`path:line` (`path:開始-終了`) の行と前後を抜き出す。読めない・テキストでない・行が無いときは None。"""
+    path, m = source_path(token)
+    if not path:
+        return None
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    if b'\0' in raw:
+        return None
+    lines = raw.decode('utf-8-sig', 'replace').splitlines()
+    first = int(m.group(2))
+    last = min(max(first, int(m.group(3) or first)), len(lines))
+    if not 1 <= first <= len(lines):
+        return None
+    start = max(1, first - PEEK_AROUND)
+    end = min(len(lines), last + PEEK_AROUND, start + PEEK_LINES - 1)
+    return {'path': m.group(1), 'start': start, 'first': first, 'last': last,
+            'lines': [line[:PEEK_COLS] + ('…' if len(line) > PEEK_COLS else '') for line in lines[start - 1:end]]}
+
+
+def source_data(body: str) -> str:
+    """本文の根拠のリンクが指すコードを、小窓 (SHEET_JS) が読む形でページに埋める。根拠が無ければ ''。"""
+    found = {}
+    for token in dict.fromkeys(html.unescape(t) for t in re.findall(r' data-src="([^"]+)"', body)):
+        excerpt = source_excerpt(token)
+        if excerpt:
+            found[token] = excerpt
+    if not found:
+        return ''
+    text = json.dumps(found, ensure_ascii=False).replace('<', '\\u003c')
+    return f'<script type="application/json" id="source-data">{text}</script>\n'
 
 
 FIG.LINKER = source_uri   # 図の箱の `@path:行` をエディタで開くリンクにする
@@ -575,6 +622,38 @@ def gone_html(prev, items):
             f'<ul>{names}</ul></details>')
 
 
+def fits_pair(block: str) -> bool:
+    """広い画面で横に並べてよい節か。自由な節のうち、小さい図か小さい表が 1 つだけで、文章が短いもの。"""
+    if '<h2 class="sec">' not in block or re.search(r'<pre\b|<details class="rest"|<h3\b|class="bar-row"', block):
+        return False
+    content = block.split('</h2>', 1)[1]
+    svgs = re.findall(r'<svg\b[^>]*>', content)
+    tables = re.findall(r'<table\b.*?</table>', content, flags=re.DOTALL)
+    if len(svgs) + len(tables) != 1:
+        return False
+    if svgs:
+        box = re.search(r'viewBox="[\d.-]+ [\d.-]+ ([\d.]+)', svgs[0])
+        if not box or float(box.group(1)) > PAIR_FIGURE:
+            return False
+    elif tables[0].count('<tr>') > PAIR_TABLE[0] or tables[0].count('<th>') > PAIR_TABLE[1]:
+        return False
+    text = re.sub(r'<(svg|table|details|button)\b.*?</\1>', '', content, flags=re.DOTALL)
+    return CHECK.visible_len(text) <= PAIR_TEXT
+
+
+def pair_blocks(blocks):
+    """小さい図・表の節が続いたら 2 つずつ組にする。広い画面でだけ横に並び、狭い画面では今までどおり縦に並ぶ。"""
+    out, i = [], 0
+    while i < len(blocks):
+        if i + 1 < len(blocks) and fits_pair(blocks[i]) and fits_pair(blocks[i + 1]):
+            out.append(f'<div class="pair">\n{blocks[i]}\n{blocks[i + 1]}\n</div>')
+            i += 2
+        else:
+            out.append(blocks[i])
+            i += 1
+    return out
+
+
 def render_body(src: str, prev=None, ctx=None):
     """本文の HTML 片、結論、節の (id, 見出し) の列、本文の語 (種別の判定用) を返す。形には依らない。
 
@@ -619,7 +698,7 @@ def render_body(src: str, prev=None, ctx=None):
         body.append(gone)
     ctx.update(decisions=n_dec, state=parse_title(sections[0][1])[1], concl=concl)
     words = concl + '\n' + ' '.join(t for t, _ in sections[1:])
-    return '\n'.join(body), concl, toc, words
+    return '\n'.join(pair_blocks(body)), concl, toc, words
 
 
 # ---- 静的な判定 --------------------------------------------------------------
@@ -820,7 +899,7 @@ SHEET_JS = """<script>
         btn.style.right = Math.round(gap + 6) + 'px';
       });
     }
-    document.querySelectorAll('.figure > svg, .lead > svg, .sequence-scroll > svg').forEach(function (svg) {
+    document.querySelectorAll('.figure > svg, .lead > svg, .step-scroll > svg, .sequence-scroll > svg').forEach(function (svg) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'copy fig-copy'; b.textContent = '画像をコピー';
       var host = svg.closest('.figure, .lead') || svg.parentNode;
       host.appendChild(b);
@@ -863,19 +942,96 @@ SHEET_JS = """<script>
       b.addEventListener('click', function () { copy(it.getAttribute('data-act'), b); });
       (it.querySelector('.more') || it).appendChild(b);
     });
-    document.querySelectorAll('.sequence-controls').forEach(function (controls) {
-      var figure = controls.closest('.sequence-figure');
-      var buttons = controls.querySelectorAll('button');
-      var steps = figure.querySelectorAll('.sequence-step');
-      controls.hidden = false;
-      buttons.forEach(function (button) {
-        button.addEventListener('click', function () {
-          var target = button.dataset.stepTarget;
-          buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
-          steps.forEach(function (step) { step.classList.toggle('sequence-quiet', !!target && step.dataset.step !== target); });
+    // 段階を追う図: 「前へ」「次へ」か番号で 1 段ずつ明るくし、ほかを薄くする。端まで送ると全体に戻る
+    document.querySelectorAll('.step-controls').forEach(function (controls) {
+      var figure = controls.closest('.figure, .lead');
+      var targets = Array.prototype.slice.call(controls.querySelectorAll('[data-step-target]'));
+      var parts = figure.querySelectorAll('[data-step]');
+      var at = 0;
+      function show(i) {
+        at = (i + targets.length) % targets.length;
+        var target = targets[at].dataset.stepTarget;
+        targets.forEach(function (b, n) { b.setAttribute('aria-pressed', String(n === at)); });
+        parts.forEach(function (part) {
+          part.classList.toggle('step-quiet', !!target && part.dataset.step.split(' ').indexOf(target) < 0);
         });
+      }
+      controls.hidden = false;
+      targets.forEach(function (b, n) { b.addEventListener('click', function () { show(n); }); });
+      controls.querySelectorAll('[data-step-move]').forEach(function (b) {
+        b.addEventListener('click', function () { show(at + Number(b.dataset.stepMove)); });
       });
     });
+    // 根拠の小窓: 根拠のリンクに触れるか Tab で選ぶと、生成時に抜き出したコードを出す。
+    // マウスで押すとこれまでどおりエディタで開く。指で触れたときは小窓を出し、エディタへは小窓の中から開く
+    (function () {
+      var store = document.getElementById('source-data');
+      if (!store) return;
+      var data = JSON.parse(store.textContent), current = null, timer = 0, touched = false;
+      var peek = document.createElement('div');
+      peek.className = 'peek'; peek.id = 'peek'; peek.hidden = true; peek.setAttribute('role', 'tooltip');
+      document.body.appendChild(peek);
+      function add(parent, tag, cls, text) {
+        var el = document.createElement(tag); el.className = cls;
+        if (text !== undefined) el.textContent = text;
+        parent.appendChild(el);
+        return el;
+      }
+      function hide() {
+        clearTimeout(timer);
+        if (current) current.removeAttribute('aria-describedby');
+        current = null; peek.hidden = true;
+      }
+      function place() {
+        var r = current.getBoundingClientRect(), gap = 6, edge = 8;
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) { hide(); return; }
+        var below = innerHeight - r.bottom - gap - edge, above = r.top - gap - edge;
+        peek.style.maxHeight = '';
+        var down = peek.offsetHeight <= below || below >= above;
+        peek.style.maxHeight = Math.max(80, Math.min(360, down ? below : above)) + 'px';
+        peek.style.left = Math.max(edge, Math.min(r.left, document.documentElement.clientWidth - peek.offsetWidth - edge)) + 'px';
+        peek.style.top = (down ? r.bottom + gap : r.top - gap - peek.offsetHeight) + 'px';
+      }
+      function show(link) {
+        clearTimeout(timer);
+        if (link === current) return;
+        hide();
+        var src = data[link.dataset.src];
+        current = link;
+        peek.textContent = '';
+        var head = add(peek, 'div', 'peek-head');
+        add(head, 'b', '', src.path);
+        add(head, 'span', '', src.first === src.last ? src.first + ' 行目' : src.first + '–' + src.last + ' 行目');
+        var open = add(head, 'a', '', 'エディタで開く'); open.href = link.getAttribute('href'); open.tabIndex = -1;
+        var code = add(peek, 'div', 'peek-code');
+        src.lines.forEach(function (line, i) {
+          var n = src.start + i, row = add(code, 'div', n >= src.first && n <= src.last ? 'hit' : '');
+          add(row, 'span', 'n', String(n)); add(row, 'span', 't', line || ' ');
+        });
+        peek.hidden = false; peek.scrollTop = 0;
+        link.setAttribute('aria-describedby', 'peek');
+        place();
+      }
+      function later(fn, ms) { clearTimeout(timer); timer = setTimeout(fn, ms); }
+      document.querySelectorAll('a.src[data-src]').forEach(function (link) {
+        if (!data[link.dataset.src]) return;
+        link.removeAttribute('title');
+        link.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') later(function () { show(link); }, 120); });
+        link.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch') later(hide, 220); });
+        link.addEventListener('pointerdown', function (e) { touched = e.pointerType === 'touch'; });
+        link.addEventListener('pointercancel', function () { touched = false; });
+        link.addEventListener('focus', function () { if (!touched) show(link); });
+        link.addEventListener('blur', function () { later(hide, 220); });
+        link.addEventListener('click', function (e) { if (touched) { e.preventDefault(); touched = false; show(link); } });
+      });
+      peek.addEventListener('pointerenter', function () { clearTimeout(timer); });
+      peek.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch') later(hide, 220); });
+      document.addEventListener('pointerdown', function (e) { if (current && !peek.contains(e.target) && !current.contains(e.target)) hide(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+      window.addEventListener('scroll', function (e) { if (current && e.target !== peek) place(); }, true);
+      window.addEventListener('resize', function () { if (current) place(); });
+      window.addEventListener('beforeprint', hide);
+    })();
     // 印刷・PDF では畳みをすべて開き、印刷が済んだら元に戻す。印刷前の通知が続いても、最初の状態だけを覚える
     var closed = null;
     window.addEventListener('beforeprint', function () {
@@ -940,7 +1096,7 @@ def wrap(body, concl, toc, layout, meta, ctx=None, kind='investigation', sid=Non
     return (page.replace('{{LAYOUT}}', ' detail' if layout == 'detail' else '')
                 .replace('{{TAB_TITLE}}', html.escape(tab))
                 .replace('{{BODY}}', '\n'.join(parts))
-                .replace('{{SCRIPTS}}', report_data(ctx, layout, kind, sid or sheet_id(concl))
+                .replace('{{SCRIPTS}}', report_data(ctx, layout, kind, sid or sheet_id(concl)) + source_data(body)
                          + (MERMAID if 'class="mermaid"' in body else '') + SHEET_JS))
 
 

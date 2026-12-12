@@ -181,6 +181,34 @@ class FiguresTest(unittest.TestCase):
         finally:
             fig.LINKER = old
 
+    def test_steps_number_columns_and_folded_boxes(self):
+        pair = fig.flow('@steps\n@2 ここで分かれる\n期待: 押す -> 1 件\n実際: 押す -> !2 件')
+        self.assertEqual(pair.count('data-step="1"'), 2)            # 同じ列の箱 2 つ
+        self.assertEqual(pair.count('<g data-step="2">'), 5)        # 箱 2 つ・矢印 2 本・縦の点線
+        self.assertIn('<p class="step-note" data-step="2"><b>2 1 件 / 2 件:</b> ここで分かれる</p>', pair)
+        folded = fig.flow('@steps\na -> b -> c -> d -> e')
+        self.assertEqual(folded.count('data-step-target='), 6)
+        self.assertEqual(folded.count('<g data-step="4">'), 2)      # 折り返しの矢印と箱
+        self.assertNotIn('step-notes', folded)
+        self.assertNotIn('data-step', fig.flow('a -> b'))
+
+    def test_graph_steps_light_the_line_and_its_boxes(self):
+        loop = fig.graph('@steps\n@3 やり直す\n保存 -> 検査\n検査 -> 完了 | 成功\n検査 -> !保存 | !失敗')
+        self.assertIn('<g data-step="1 3"><g class="key"><rect', loop)      # 保存
+        self.assertIn('<g data-step="1 2 3"><g><rect', loop)                # 検査
+        self.assertIn('<g data-step="3"><g class="back key">', loop)
+        self.assertIn('<b>3 検査 → 保存:</b> やり直す', loop)
+        chained = fig.graph('@steps\na -> b | 送る\nb -> c')
+        self.assertIn('<g data-step="1 2"><g><rect', chained)
+        self.assertEqual(chained.count('<g data-step="2">'), 2)
+
+    def test_steps_reject_unknown_numbers(self):
+        for bad in ('@steps\n@3 無い段\na -> b', '@1 先頭の行が無い\na -> b', '@steps\n@1 x\n@1 y\na -> b', '@steps\na'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fig.flow(bad)
+        with self.assertRaises(ValueError):
+            fig.graph('@steps\n@2 無い段\na -> b\n')
+
     def test_timeline_and_quad(self):
         tl = fig.timeline('10:02 | 保存を依頼\n!10:05 | 重複に気づく')
         self.assertIn('class="badge"', tl)
