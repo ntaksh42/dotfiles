@@ -193,6 +193,7 @@ function Update-Profile {
     Write-DotfilesProfileUpdates $updates
     Write-Host 'Profile updated. Reloading...' -ForegroundColor Green
     . $PROFILE.CurrentUserCurrentHost
+    if (Get-Command Clear-DotfilesDeploymentStatus -ErrorAction Ignore) { Clear-DotfilesDeploymentStatus }
 }
 
 # ---------------------------------------------------------------------------

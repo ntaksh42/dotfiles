@@ -3,16 +3,30 @@
 // 対象は japanese の description と同じ範囲に絞る:
 //   - Write / Edit / MultiEdit で、文書の拡張子（.md など）のファイルに仮名を含む文章を書く
 //   - Bash / PowerShell で、仮名を含む PR・Issue・Work Item の本文や、複数行のコミットメッセージを書く
+//   - Bash / PowerShell で、文書の拡張子のファイルに仮名を含む文章を書き込む（リダイレクト、sed -i、python などのインラインコード）。
+//     一時フォルダのファイルは、シートの下書きなどに使うので対象にしない
 // コードのファイル（コメント）、1 行のコミットメッセージ、HTML（visual-explain のシート）は対象にしない。
 // 一度読み込めばセッションの終わりまで通す。サブエージェントの呼び出しは止めない。
 // 環境変数 JAPANESE_CHECK=off で無効にできる。失敗したときは何もしない（hook で作業を止めない）。
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { expandVariables, pathsIn, stripHeredocs } from './transcript.mjs'
 
 const SKILL_NAME = 'japanese'
 const KANA = /[ぁ-ゖァ-ヺ]/
-const DOC_EXT = /\.(md|mdx|markdown|txt|rst|adoc)$/i
+const DOC_EXTENSIONS = ['md', 'mdx', 'markdown', 'txt', 'rst', 'adoc']
+const DOC_EXT = new RegExp(`\\.(${DOC_EXTENSIONS.join('|')})$`, 'i')
+const TEMP_PATH = /(^|[\\/])(te?mp|scratchpad|chat-scratch)[\\/]|^(\$env:te?mp|%te?mp%|\$\{?(te?mp|TMPDIR)\}?)(?=[\\/])/i
+// 出力をファイルへ向けるもの。-> や => は文章の矢印なので除く
+const REDIRECT = /(?:(?<![-=])>>?|\btee\b(?:\s+-a)?)\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s|;&<>()]+))/gi
+// 文章をコマンドの中に書いて出力するもの。検索結果の保存（rg 'テスト' > a.txt）と区別する
+const TEXT_SOURCE = /\b(?:echo|printf|Write-Output)\b|<<|(?:^|[\n;(])\s*(?:["']|Q\s*[|>])/i
+const WRITE_CMDLET = /\b(?:Set-Content|Add-Content|Out-File)\b((?:"[^"]*"|'[^']*'|[^\n;|"'])*)/gi
+// コマンドの中に書いたコードでファイルを書き換えるもの
+const INLINE_CODE = /\b(?:python[\d.]*|node|ruby|perl)\s+(?:-\S+\s+)*(?:-\s|-$|-[ce]\b|<<)|\bpython[\d.]*\s+-(?=\s)/m
+const CODE_WRITE = /\bwrite_text\b|\.write\(|\b(?:write|append)File(?:Sync)?\b/
+const IN_PLACE = /\b(?:sed|perl)\s+(?:-\S+\s+)*-\w*i|\[(?:System\.)?IO\.File\]::(?:Write|Append)All/i
 // 本文を書く CLI。gh の pr/issue の create・edit・comment・review、az の repos pr と boards work-item
 const BODY_CLI = /\bgh\s+(pr|issue)\s+(create|edit|comment|review)\b|\baz\s+(repos\s+pr|boards\s+work-item)\b/
 
@@ -27,6 +41,21 @@ export function isMultilineCommit(command) {
   const m = c.match(/(^|\s)(-m|--message)(\s|=)/g)
   if (m && m.length >= 2) return true
   return /\n/.test(c.slice(c.search(/\bgit\s+commit\b/)))
+}
+
+// シェルから文書のファイルへ書き込むか
+export function writesDocument(command) {
+  const text = expandVariables(command)
+  // 一時フォルダへ cd した後の相対パスも、一時フォルダのファイルとみなす
+  const inTemp = /(?:^|[\n;&|])\s*(?:cd|Set-Location)\s+["']?[^\n;&|"']*[\\/](?:te?mp|scratchpad|chat-scratch)(?=[\\/"'\s;&|]|$)/i.test(text)
+  const isDocument = p => !TEMP_PATH.test(p) && !(inTemp && !/^(?:[a-zA-Z]:|[\\/~])/.test(p))
+  const shell = stripHeredocs(text)
+  const targets = []
+  if (TEXT_SOURCE.test(shell)) for (const m of shell.matchAll(REDIRECT)) targets.push(m[1] ?? m[2] ?? m[3])
+  for (const m of shell.matchAll(WRITE_CMDLET)) targets.push(...pathsIn(m[1], DOC_EXTENSIONS))
+  if (targets.some(p => DOC_EXT.test(p) && isDocument(p))) return true
+  const inline = (INLINE_CODE.test(shell) && CODE_WRITE.test(text)) || IN_PLACE.test(shell)
+  return inline && pathsIn(text, DOC_EXTENSIONS).some(isDocument)
 }
 
 // このツール呼び出しが japanese の対象か
@@ -44,7 +73,7 @@ export function needsSkill(toolName, toolInput) {
     case 'PowerShell': {
       const command = String(input.command ?? '')
       if (!hasKana(command)) return false
-      return BODY_CLI.test(command) || isMultilineCommit(command)
+      return BODY_CLI.test(command) || isMultilineCommit(command) || writesDocument(command)
     }
     default:
       return false

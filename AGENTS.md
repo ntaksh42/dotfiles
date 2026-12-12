@@ -44,7 +44,7 @@ tools/               汎用PowerShellユーティリティ
 # 端末へ反映する入口（pwsh プロファイル経由）。GitHub の main から取得するので、変更は push してから効く
 # 配置対象は app-settings/pwsh/profile.d/devtools-catalog.ps1 のカタログで定義する。古いプロファイルの端末は先に Update-Profile を実行する
 Install-DevTools
-Test-DotfilesDeployment   # 配置済みのプロファイル・共通ルール・plugin が main と一致するか確かめる
+Test-DotfilesDeployment   # 配置済みのプロファイル・共通ルール・plugin・skills・hooks・設定が main と一致するか確かめる
 
 # 手元のクローンから個別に配置する。tools/Install-*.ps1 の先頭に、それぞれの用途と引数を書いてある
 pwsh -NoProfile -File tools/Install-AgentInstructions.ps1

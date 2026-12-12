@@ -362,7 +362,7 @@ function Show-DevEnv {
     } | Format-Table -AutoSize
 }
 
-# 配置済みのプロファイル・共通ルール・dotfiles plugin が GitHub の main と一致するかを一覧する。
+# 配置済みのプロファイル・共通ルール・dotfiles plugin・skills・hooks・設定が GitHub の main と一致するかを一覧する。
 # 古い項目には直すコマンドを添える。取得に失敗した項目は「不明」。
 function Test-DotfilesDeployment {
     param(
@@ -387,6 +387,43 @@ function Test-DotfilesDeployment {
         $ok = if (Test-Cmd claude) { Test-DevToolPluginUpToDate $tool } else { $null }
         & $row $tool.Id (& $status $ok) 'Install-DevTools'
     }
+
+    # このリポジトリのインストーラが配置するもの。前提コマンドが無い端末には入れないので数えない
+    foreach ($tool in @($script:DevTools | Where-Object {
+                $_.Backend -eq 'script' -and "$($_.Id)".StartsWith("$script:DotfilesRawBase/") -and
+                ($_.RemoteFiles -or $_.RemoteInputs -or $_.RemoteTree)
+            })) {
+        if ($tool.RequiredCommand -and -not (Test-Cmd $tool.RequiredCommand)) { continue }
+        $ok = if ($tool.RemoteTree) { Test-DevToolRemoteTreeUpToDate $tool } else { Test-DevToolRemoteFilesUpToDate $tool }
+        & $row $tool.Name (& $status $ok) 'Install-DevTools'
+    }
+}
+
+# 配置のずれを調べた結果の置き場所。claude/hooks/deploy-check.mjs が読み、セッションの開始時に知らせる。
+function Get-DotfilesDeploymentStatusPath {
+    return (Join-Path $env:LOCALAPPDATA 'dotfiles\deploy-status.json')
+}
+
+function Save-DotfilesDeploymentStatus {
+    $ErrorActionPreference = 'Stop'
+    $path = Get-DotfilesDeploymentStatusPath
+    $attempt = [IO.Path]::ChangeExtension($path, '.attempt')
+    $started = Test-Path -LiteralPath $attempt
+    $rows = @(Test-DotfilesDeployment)
+    # 調べている間に配置が更新されたら（Clear-DotfilesDeploymentStatus が .attempt を消す）、更新前の結果を書かない
+    if ($started -and -not (Test-Path -LiteralPath $attempt)) { return }
+    # 1 件も確かめられなければ（オフラインなど）、前回の結果を残す
+    if (@($rows | Where-Object { $_.Status -ne '不明' }).Count -eq 0) { return }
+    $stale = @($rows | Where-Object { $_.Status -eq '古い' } | ForEach-Object { @{ target = $_.Target; fix = $_.Fix } })
+    $json = ConvertTo-Json -InputObject @{ checkedAt = [DateTime]::UtcNow.ToString('o'); stale = $stale } -Depth 5
+    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+    [IO.File]::WriteAllText($path, $json, [Text.UTF8Encoding]::new($false))
+}
+
+# 配置を更新した後に呼ぶ。次のセッションの開始時に調べ直させる。
+function Clear-DotfilesDeploymentStatus {
+    $path = Get-DotfilesDeploymentStatusPath
+    Remove-Item -LiteralPath $path, ([IO.Path]::ChangeExtension($path, '.attempt')) -Force -ErrorAction SilentlyContinue
 }
 
 function Sync-DevToolSkills {
@@ -657,6 +694,7 @@ function Install-DevTools {
             $true
         })
     if ($pending.Count -eq 0) {
+        Clear-DotfilesDeploymentStatus
         try { Sync-DevToolSkills }
         catch { Write-Warning "Sync-DevToolSkills failed: $($_.Exception.Message)" }
         if ($results.Count -gt 0) {
@@ -922,6 +960,7 @@ function Install-DevTools {
         }
         $results += [PSCustomObject]@{ Tool = $t.Name; Action = 'Updating'; Result = $result }
     }
+    Clear-DotfilesDeploymentStatus
     Write-Host "`nInstall summary:" -ForegroundColor Cyan
     $results | Format-Table -AutoSize
 }

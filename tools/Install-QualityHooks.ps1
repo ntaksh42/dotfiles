@@ -1,7 +1,9 @@
-# claude/hooks/syntax-check.mjs と context-hint.mjs を ~/.claude/hooks/ へ置き、
-# context-hint が import する transcript.mjs も同じフォルダへ置く。
-# syntax-check を PostToolUse（Write|Edit|MultiEdit）に、context-hint を Stop に登録する。
-# 既存の hooks は残し、この 2 本の登録だけを exec form で置き換える。
+# claude/hooks/ の次の 4 本を ~/.claude/hooks/ へ置いて登録する。import する transcript.mjs も同じフォルダへ置く。
+#   syntax-check: PostToolUse。編集したファイルの構文を確かめる
+#   review-check: PreToolUse。3 ファイル以上のコミットの前に査読を促す
+#   deploy-check: SessionStart。配置が GitHub の main より古いことを知らせる
+#   context-hint: Stop。コンテキストの残りが少ないことを知らせる
+# 既存の hooks は残し、この 4 本の登録だけを exec form で置き換える。
 # 使い方: pwsh -NoProfile -File tools/Install-QualityHooks.ps1 [-ClaudeDir <path>]
 param(
     [string]$ClaudeDir = (Join-Path $env:USERPROFILE '.claude')
@@ -13,7 +15,9 @@ $remoteBase = 'https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/h
 $hooksDir = Join-Path $ClaudeDir 'hooks'
 $settingsFile = Join-Path $ClaudeDir 'settings.json'
 $targets = @(
-    @{ File = 'syntax-check.mjs'; Event = 'PostToolUse'; Matcher = 'Write|Edit|MultiEdit'; Timeout = 20 }
+    @{ File = 'syntax-check.mjs'; Event = 'PostToolUse'; Matcher = 'Write|Edit|MultiEdit|Bash|PowerShell'; Timeout = 30 }
+    @{ File = 'review-check.mjs'; Event = 'PreToolUse'; Matcher = 'Bash|PowerShell'; Timeout = 15 }
+    @{ File = 'deploy-check.mjs'; Event = 'SessionStart'; Matcher = 'startup|resume|clear'; Timeout = 10 }
     @{ File = 'context-hint.mjs'; Event = 'Stop'; Matcher = $null; Timeout = 10 }
 )
 

@@ -1,5 +1,7 @@
-// Claude Code の transcript (JSONL) を読む hook 共通の処理。reply-check.mjs と verify-check.mjs が使う。
+// hook 共通の処理。Claude Code の transcript (JSONL) と、シェルのコマンド文字列を読む。
 // インストーラは、これを使う hook と同じフォルダへこのファイルも置く。
+
+import { homedir, tmpdir } from 'node:os'
 
 // 1 行 1 JSON の transcript を読む。壊れた行は読み飛ばす
 export function parseTranscript(lines) {
@@ -32,4 +34,38 @@ export function toolUsesThisTurn(transcriptLines) {
   return entries.slice(start)
     .filter(e => e.type === 'assistant' && Array.isArray(e.message?.content))
     .flatMap(e => e.message.content.filter(b => b?.type === 'tool_use'))
+}
+
+// コマンド文字列から、ヒアドキュメントの本文と PowerShell の here-string の中身を取り除く。
+// 本文の中の「> a.md」などを、シェルの書き込みと取り違えないため
+export function stripHeredocs(command) {
+  return String(command ?? '')
+    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2[ \t]*(?=\r?\n|$)/g, '<<$2$3')
+    .replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, 'Q')
+}
+
+// 同じコマンドの中で代入した変数（S="C:/x"、$S = 'C:/x'）を、後ろの $S と ${S} に当てはめる。
+// 代入が見つからない変数はそのまま残す
+export function expandVariables(command) {
+  const text = String(command ?? '')
+  const values = new Map()
+  for (const m of text.matchAll(/(?:^|[\n;&|]|\bexport)[ \t]*\$?([A-Za-z_]\w*)[ \t]*=[ \t]*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s;&|"']+))/g)) {
+    values.set(m[1], m[2] ?? m[3] ?? m[4])
+  }
+  return text.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, braced, plain) => values.get(braced ?? plain) ?? all)
+}
+
+// コマンドに出てくる、指定した拡張子のパス
+export function pathsIn(command, extensions) {
+  const ext = `\\.(?:${extensions.join('|')})(?![\\w.-])`
+  const pattern = new RegExp(`"([^"\\n]{0,400}?${ext})"|'([^'\\n]{0,400}?${ext})'|([^\\s"'\`|;&<>()=,]{1,400}?${ext})`, 'gi')
+  return [...String(command ?? '').matchAll(pattern)].map(m => m[1] ?? m[2] ?? m[3])
+}
+
+// Git Bash の /c/x、/tmp/x、~/x を Windows のパスにする
+export function nativePath(path) {
+  if (/^~(?=[\\/]|$)/.test(path)) return homedir() + path.slice(1)
+  if (process.platform !== 'win32') return path
+  if (/^\/tmp(?=\/|$)/.test(path)) return tmpdir() + path.slice(4)
+  return path.replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:')
 }

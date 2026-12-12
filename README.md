@@ -166,7 +166,7 @@ skills・hooks・Mod を `claude plugin install` で導入します。
 Test-DotfilesDeployment
 ```
 
-プロファイル・共通ルール・plugin が GitHub の main と一致するかを一覧します。「古い」と出た行は、Fix 列のコマンドで更新します。
+プロファイル・共通ルール・plugin・skills・hooks・設定が GitHub の main と一致するかを一覧します。「古い」と出た行は、Fix 列のコマンドで更新します。Claude Code を使っている端末では、12 時間以上たつとセッションの開始時に裏で調べ直し、古い項目があれば次のセッションの開始時に知らせます。
 
 ---
 
