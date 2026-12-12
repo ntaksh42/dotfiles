@@ -1,4 +1,5 @@
 # claude/hooks/syntax-check.mjs と context-hint.mjs を ~/.claude/hooks/ へ置き、
+# context-hint が import する transcript.mjs も同じフォルダへ置く。
 # syntax-check を PostToolUse（Write|Edit|MultiEdit）に、context-hint を Stop に登録する。
 # 既存の hooks は残し、この 2 本の登録だけを exec form で置き換える。
 # 使い方: pwsh -NoProfile -File tools/Install-QualityHooks.ps1 [-ClaudeDir <path>]
@@ -19,7 +20,7 @@ $targets = @(
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node が見つからない（hook の実行に必要）' }
 
 New-Item -ItemType Directory -Path $hooksDir -Force | Out-Null
-foreach ($t in $targets) {
+foreach ($t in $targets + @{ File = 'transcript.mjs' }) {
     $source = Join-Path $PSScriptRoot "..\claude\hooks\$($t.File)"
     $target = Join-Path $hooksDir $t.File
     if (Test-Path -LiteralPath $source) {
@@ -42,12 +43,12 @@ if (-not $settings.PSObject.Properties['hooks']) {
 }
 
 foreach ($t in $targets) {
-    $event = $t.Event
-    if (-not $settings.hooks.PSObject.Properties[$event]) {
-        $settings.hooks | Add-Member -NotePropertyName $event -NotePropertyValue @()
+    $eventName = $t.Event
+    if (-not $settings.hooks.PSObject.Properties[$eventName]) {
+        $settings.hooks | Add-Member -NotePropertyName $eventName -NotePropertyValue @()
     }
     $pattern = '(?:^|[\\/])' + [regex]::Escape($t.File) + '$'
-    $kept = @(foreach ($entry in $settings.hooks.$event) {
+    $kept = @(foreach ($entry in $settings.hooks.$eventName) {
         $others = @($entry.hooks | Where-Object {
             -not ($_.type -eq 'command' -and $_.command -eq 'node' -and @($_.args)[0] -match $pattern)
         })
@@ -58,7 +59,7 @@ foreach ($t in $targets) {
     $hookPath = (Join-Path $hooksDir $t.File) -replace '\\', '/'
     $hook = [pscustomobject]@{ type = 'command'; command = 'node'; args = @($hookPath); timeout = $t.Timeout; onFailure = 'continue' }
     $entry = if ($t.Matcher) { [pscustomobject]@{ matcher = $t.Matcher; hooks = @($hook) } } else { [pscustomobject]@{ hooks = @($hook) } }
-    $settings.hooks.$event = $kept + $entry
+    $settings.hooks.$eventName = $kept + $entry
 }
 
 if (Test-Path -LiteralPath $settingsFile) {

@@ -1384,6 +1384,7 @@ try {
             AgentSkill = Join-Path $base 'skills\agent-desktop'
             Settings = Join-Path $base 'claude\settings.json'
             CcConfig = Join-Path $base 'config\ccstatusline'
+            AdoDir = Join-Path $base 'claude\ado-pr-status'
         }
         New-Item -ItemType Directory -Force -Path $f.Install, (Split-Path $f.Marker), $f.Skill | Out-Null
         Set-Content -LiteralPath (Join-Path $f.Install 'windows-operation-cli.exe') -Value 'exe'
@@ -1401,33 +1402,33 @@ try {
     Test-Case 'Remove-RetiredDevTools removes the MCP registration, install dir, marker and skill' {
         $f = New-RetiredFixture; $script:mcpCalls = @(); $script:mcpRegistered = $true; $script:woRunning = $false
         Set-CmdAvailable -Present claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir 6>$null
         ($script:mcpCalls -join '|') -ceq 'mcp get windows-operation-cli|mcp remove --scope user windows-operation-cli' -and
         -not (Test-Path $f.Install) -and -not (Test-Path $f.Marker) -and -not (Test-Path $f.Skill)
     }
     Test-Case 'Remove-RetiredDevTools does not call mcp remove when nothing is registered' {
         $f = New-RetiredFixture; $script:mcpCalls = @(); $script:mcpRegistered = $false; $script:woRunning = $false
         Set-CmdAvailable -Present claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir 6>$null
         ($script:mcpCalls -join '|') -ceq 'mcp get windows-operation-cli'
     }
     Test-Case 'Remove-RetiredDevTools skips the MCP step without claude and still removes the files' {
         $f = New-RetiredFixture; $script:mcpCalls = @(); $script:woRunning = $false
         Set-CmdAvailable -Absent claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir 6>$null
         $script:mcpCalls.Count -eq 0 -and -not (Test-Path $f.Install) -and -not (Test-Path $f.Skill)
     }
     Test-Case 'Remove-RetiredDevTools keeps the install dir with a warning while the process runs' {
         $f = New-RetiredFixture; $script:mcpRegistered = $false; $script:woRunning = $true
         Set-CmdAvailable -Absent claude
-        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig }
+        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir }
         $script:woRunning = $false
         (Test-Path $f.Install) -and -not (Test-Path $f.Skill) -and $o.Warnings.Count -eq 1
     }
     Test-Case 'Remove-RetiredDevTools is silent and harmless when everything is already gone' {
         $base = New-Scratch; $script:mcpRegistered = $false; $script:woRunning = $false
         Set-CmdAvailable -Present claude
-        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir (Join-Path $base 'a') -MarkerPath (Join-Path $base 'b') -SkillDir (Join-Path $base 'c') -AgentDesktopSkillDir (Join-Path $base 'd') -ClaudeSettingsPath (Join-Path $base 'e') -CcstatuslineConfigDir (Join-Path $base 'f') }
+        $o = Invoke-Captured { Remove-RetiredDevTools -InstallDir (Join-Path $base 'a') -MarkerPath (Join-Path $base 'b') -SkillDir (Join-Path $base 'c') -AgentDesktopSkillDir (Join-Path $base 'd') -ClaudeSettingsPath (Join-Path $base 'e') -CcstatuslineConfigDir (Join-Path $base 'f') -AdoPrStatusDir (Join-Path $base 'g') }
         $o.Host.Count -eq 0 -and $o.Warnings.Count -eq 0
     }
     $script:npmCalls = @()
@@ -1436,19 +1437,22 @@ try {
         $f = New-RetiredFixture; $script:npmCalls = @(); $script:mcpRegistered = $false; $script:woRunning = $false
         New-Item -ItemType Directory -Force -Path $f.AgentSkill | Out-Null
         Set-CmdAvailable -Present agent-desktop, npm -Absent claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir 6>$null
         Set-CmdAvailable -Absent agent-desktop
         ($script:npmCalls -join '|') -ceq 'uninstall -g agent-desktop' -and -not (Test-Path $f.AgentSkill)
     }
     Test-Case 'Remove-RetiredDevTools removes the ccstatusline statusLine, its config and package' {
         $f = New-RetiredFixture; $script:npmCalls = @(); $script:mcpRegistered = $false; $script:woRunning = $false
-        New-Item -ItemType Directory -Force -Path (Split-Path $f.Settings), $f.CcConfig | Out-Null
-        '{"model":"opus","statusLine":{"type":"command","command":"npx -y ccstatusline@2.2.32"}}' | Set-Content -LiteralPath $f.Settings
+        New-Item -ItemType Directory -Force -Path (Split-Path $f.Settings), $f.CcConfig, $f.AdoDir | Out-Null
+        '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"node","args":["a.mjs"]}]}]},"env":{},"statusLine":{"type":"command","command":"npx -y ccstatusline@2.2.32"}}' | Set-Content -LiteralPath $f.Settings
         Set-CmdAvailable -Present ccstatusline, npm -Absent claude
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir 6>$null
         Set-CmdAvailable -Absent ccstatusline
         $after = Get-Content -LiteralPath $f.Settings -Raw | ConvertFrom-Json -AsHashtable
-        -not $after.Contains('statusLine') -and $after.model -eq 'opus' -and -not (Test-Path $f.CcConfig) -and
+        $stop = $after.hooks.Stop
+        -not $after.Contains('statusLine') -and $after.model -eq 'opus' -and -not (Test-Path $f.CcConfig) -and -not (Test-Path $f.AdoDir) -and
+        $stop -is [array] -and $stop.Count -eq 1 -and $stop[0].hooks[0].args -is [array] -and $after.env -is [System.Collections.IDictionary] -and $after.env.Count -eq 0 -and
+        (@($after.Keys) -join ',') -ceq 'model,hooks,env' -and
         ($script:npmCalls -join '|') -ceq 'uninstall -g ccstatusline'
     }
     Test-Case 'Remove-RetiredDevTools keeps a statusLine that does not use ccstatusline' {
@@ -1457,7 +1461,7 @@ try {
         $before = '{"statusLine":{"type":"command","command":"my-line"}}'
         $before | Set-Content -LiteralPath $f.Settings -NoNewline
         Set-CmdAvailable -Absent claude, ccstatusline
-        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig 6>$null
+        Remove-RetiredDevTools -InstallDir $f.Install -MarkerPath $f.Marker -SkillDir $f.Skill -AgentDesktopSkillDir $f.AgentSkill -ClaudeSettingsPath $f.Settings -CcstatuslineConfigDir $f.CcConfig -AdoPrStatusDir $f.AdoDir 6>$null
         (Get-Content -LiteralPath $f.Settings -Raw) -ceq $before
     }
     Remove-Item function:claude, function:Get-Process, function:npm

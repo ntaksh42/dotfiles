@@ -22,7 +22,8 @@ function file(t, name, content) {
 test('壊れた .mjs は行番号つきで知らせる', t => {
   const result = check(file(t, 'bad.mjs', 'const a = 1\nconst = 2\n'))
   assert.equal(result.ok, false)
-  assert.match(result.message, /:2/)
+  assert.match(result.message, /:2\b/)
+  assert.equal(check(file(t, 'jsx.js', 'const a = <div/>\n')).ok, true)
 })
 
 test('正しい .mjs と対象外の拡張子は通す', t => {
@@ -37,7 +38,7 @@ test('存在しないファイルは通す', () => {
 test('壊れた .ps1 は行番号つきで知らせる', { skip: !hasPwsh && 'pwsh が無い' }, t => {
   const result = check(file(t, '日本語 bad.ps1', '$a = 1\nif ($a -eq 1 {\n'))
   assert.equal(result.ok, false)
-  assert.match(result.message, /2/)
+  assert.match(result.message, /^2:\d+:/m)
   assert.doesNotMatch(result.message, /�/)
   assert.equal(check(file(t, 'good.ps1', '$a = 1\nif ($a) { $a }\n')).ok, true)
 })

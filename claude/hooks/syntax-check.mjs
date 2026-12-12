@@ -1,4 +1,4 @@
-// PostToolUse hook: Write / Edit で書き換えた .mjs / .js / .cjs / .ps1 / .psm1 の構文を確かめ、
+// PostToolUse hook: Write / Edit で書き換えた .mjs / .cjs / .ps1 / .psm1 の構文を確かめ、
 // 誤りがあれば decision: block と理由を Claude に返す（ツールは実行済みなので、直すのは Claude）。
 // tools/Install-QualityHooks.ps1 が ~/.claude/settings.json の PostToolUse に登録する。
 // 対象外の拡張子、存在しないファイル、pwsh が無い環境の .ps1、hook 自体の失敗では何もしない。
@@ -7,7 +7,8 @@ import { existsSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const JS = new Set(['.mjs', '.js', '.cjs'])
+// .js は JSX や Flow を含むことがあり node --check で誤検知するので、対象にしない
+const JS = new Set(['.mjs', '.cjs'])
 const PS = new Set(['.ps1', '.psm1'])
 
 // パスは環境変数で渡し、PowerShell のコマンド文字列に埋め込まない（空白や引用符を含むパスのため）。

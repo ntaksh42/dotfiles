@@ -1,7 +1,7 @@
 ---
 name: harness
 description: Claude Code と Codex CLI のハーネス環境（指示ファイル、skills、subagents、hooks、MCP、plugins、feature flags）を公式の診断コマンドで点検し、両者のずれと不具合を一覧にして、公式の手段で直す。「ハーネスを点検して」「Claude と Codex の設定を揃えて」「スキルが Codex に無い」「hooks が効かない」「設定が壊れていないか見て」「使っていないスキルを整理したい」「残骸を片付けたい」「古い設定を掃除して」と言われたとき、/harness で使う。エージェントの設計そのものの相談には使わない。
-argument-hint: "[check|fix] [対象: instructions|skills|agents|hooks|mcp|plugins]"
+argument-hint: "[check|fix|cleanup] [対象: instructions|skills|agents|hooks|mcp|plugins]"
 ---
 
 # harness

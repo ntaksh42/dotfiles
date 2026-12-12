@@ -493,7 +493,8 @@ function Remove-RetiredDevTools {
         [string]$SkillDir = (Join-Path $env:USERPROFILE '.claude\skills\windows-operation-cli'),
         [string]$AgentDesktopSkillDir = (Join-Path $env:USERPROFILE '.claude\skills\agent-desktop'),
         [string]$ClaudeSettingsPath = (Join-Path $env:USERPROFILE '.claude\settings.json'),
-        [string]$CcstatuslineConfigDir = (Join-Path $env:USERPROFILE '.config\ccstatusline')
+        [string]$CcstatuslineConfigDir = (Join-Path $env:USERPROFILE '.config\ccstatusline'),
+        [string]$AdoPrStatusDir = (Join-Path $env:USERPROFILE '.claude\ado-pr-status')
     )
 
     $ErrorActionPreference = 'Stop'
@@ -530,9 +531,11 @@ function Remove-RetiredDevTools {
         Write-Host "agent-desktop のスキルを削除しました: $AgentDesktopSkillDir" -ForegroundColor Yellow
     }
     # statusLine は ccstatusline を呼ぶものだけ外す（利用者が別のものに替えていれば残す）
+    $settings = $null
     if (Test-Path -LiteralPath $ClaudeSettingsPath -PathType Leaf) {
-        $text = [IO.File]::ReadAllText($ClaudeSettingsPath)
-        $settings = ConvertFrom-Json -InputObject $text -AsHashtable
+        # 壊れた JSON でも、残りの片付けは続ける
+        try { $settings = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($ClaudeSettingsPath)) -AsHashtable }
+        catch { Write-Warning "settings.json を読めないため statusLine の片付けを見送りました: $ClaudeSettingsPath" }
         if ($settings -is [System.Collections.IDictionary] -and "$($settings.statusLine.command)" -match 'ccstatusline') {
             Copy-Item -LiteralPath $ClaudeSettingsPath -Destination "$ClaudeSettingsPath.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
             # 控えは新しい 3 世代だけ残す
@@ -541,6 +544,10 @@ function Remove-RetiredDevTools {
             [IO.File]::WriteAllText($ClaudeSettingsPath, (ConvertTo-Json -InputObject $settings -Depth 100), [Text.UTF8Encoding]::new($false))
             Write-Host "ccstatusline の statusLine を外しました: $ClaudeSettingsPath" -ForegroundColor Yellow
         }
+    }
+    if (Test-Path -LiteralPath $AdoPrStatusDir) {
+        Remove-Item -LiteralPath $AdoPrStatusDir -Recurse -Force
+        Write-Host "statusline の PR 表示の一時ファイルを削除しました: $AdoPrStatusDir" -ForegroundColor Yellow
     }
     if (Test-Path -LiteralPath $CcstatuslineConfigDir) {
         Remove-Item -LiteralPath $CcstatuslineConfigDir -Recurse -Force
@@ -556,7 +563,7 @@ function Remove-RetiredDevTools {
 
 # Install missing catalog tools. Script-backed tools compare installed versions or
 # remote file contents before updating. If the remote check fails, skip the update.
-# remote-config の既存ファイル上書きは、ccstatusline のようにアプリ自身が書き換える
+# remote-config の既存ファイル上書きは、アプリ自身が書き換える
 # 生きた設定を壊しうるため、-Force でも確認とJSON検証は省略しない
 # （-Force が省略するのは冒頭の一括インストール確認と delta 導入後の確認のみ）。
 # -Yes は上書き確認も含むすべての確認に y と答える（差分表示・JSON検証・バックアップは行う）。
