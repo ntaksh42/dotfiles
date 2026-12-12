@@ -180,7 +180,7 @@ if ($h.Throw) { throw $h.Throw }
     }
     function Show-DotfilesRemoteConfigDiff {
         param($Tool, $RemoteContent)
-        $script:diffs.Add([pscustomobject]@{ Tool = $Tool.Name; Remote = $RemoteContent }); Add-Event "diff: $($Tool.Name)"
+        $script:diffs.Add([pscustomobject]@{ Tool = $Tool.Name; Remote = $RemoteContent; Local = [IO.File]::ReadAllText($Tool.Dest) }); Add-Event "diff: $($Tool.Name)"
         "DIFFLINE for $($Tool.Name)"
     }
 
@@ -255,7 +255,7 @@ if ($h.Throw) { throw $h.Throw }
     function Get-Calls { param($List) ($List -join ' || ') }
 
     # ======================================================================================
-    # Control flow: nothing to do, confirmation, -Force / -Yes
+    # Control flow: nothing to do, no confirmation, -Force / -Yes
     # ======================================================================================
     Test-Case 'Everything installed: reports so, runs no installer, asks nothing, and does not refreshenv' {
         Reset-Fake
@@ -280,56 +280,23 @@ if ($h.Throw) { throw $h.Throw }
         Invoke-Install -Yes
         $script:detectCalls.Count -eq 3 -and @($script:detectCalls | Select-Object -Unique).Count -eq 3
     }
-    Test-Case 'Interactive: asks "Proceed? (y/N)" once, and "n" aborts without installing, syncing or refreshing' {
-        Reset-Fake
-        $script:DevTools = @((New-Tool 'A' 'winget'))
-        Set-Answers 'n'
-        Invoke-Install
-        $script:prompts.Count -eq 1 -and $script:prompts[0] -ceq 'Proceed? (y/N)' -and
-        $script:log.Contains('Aborted.') -and
-        $script:wingetCalls.Count -eq 0 -and $script:syncCount -eq 0 -and $script:refreshCount -eq 0 -and
-        $script:summary.Count -eq 0 -and $script:codexCount -eq 1
-    }
-    Test-Case 'Interactive: empty and non-affirmative answers abort' {
-        $aborted = 0
-        foreach ($answer in '', 'N', 'yeah', 'ye', 'no') {
-            Reset-Fake
-            $script:DevTools = @((New-Tool 'A' 'winget'))
-            Set-Answers $answer
-            Invoke-Install
-            if ($script:log.Contains('Aborted.') -and $script:wingetCalls.Count -eq 0) { $aborted++ }
-        }
-        $aborted -eq 5
-    }
-    Test-Case 'Interactive: y, Y, yes and YES proceed with the install' {
-        $installed = 0
-        foreach ($answer in 'y', 'Y', 'yes', 'YES') {
-            Reset-Fake
-            $script:DevTools = @((New-Tool 'A' 'winget'))
-            Set-Answers $answer
-            Invoke-Install
-            if ($script:wingetCalls.Count -eq 1 -and $script:summary.Count -eq 1) { $installed++ }
-        }
-        $installed -eq 4
-    }
-    Test-Case '-Force skips the Proceed prompt and installs' {
-        Reset-Fake
-        $script:DevTools = @((New-Tool 'A' 'winget'))
-        Invoke-Install -Force
-        $script:prompts.Count -eq 0 -and $script:wingetCalls.Count -eq 1
-    }
-    Test-Case '-Yes implies -Force: no prompt at all, including the delta question' {
+    Test-Case 'Installs without any prompt, including the delta question' {
         Reset-Fake
         $script:DevTools = @((New-Tool 'A' 'winget'), (New-Tool 'delta' 'winget' @{ PostInstall = 'delta' }))
-        Invoke-Install -Yes
+        Invoke-Install
         $script:prompts.Count -eq 0 -and $script:wingetCalls.Count -eq 2 -and $script:gitCalls.Count -eq 3
+    }
+    Test-Case '-Force and -Yes are still accepted' {
+        Reset-Fake
+        $script:DevTools = @((New-Tool 'A' 'winget'))
+        Invoke-Install -Force -Yes
+        $script:prompts.Count -eq 0 -and $script:wingetCalls.Count -eq 1
     }
     Test-Case 'The pending list names each missing tool with backend, id and install action, and omits installed ones' {
         Reset-Fake
         $script:DevTools = @((New-Tool 'Have' 'winget'), (New-Tool 'Need' 'pip' @{ Cmd = 'x' }))
         $script:installedNames = @('Have')
         Set-Present 'pip'
-        Set-Answers 'n'
         Invoke-Install
         $script:log.Contains('  - Need [pip] id.Need (install)') -and -not $script:log.Contains('Have')
     }
@@ -556,7 +523,6 @@ if ($h.Throw) { throw $h.Throw }
     Test-Case 'Missing RequiredCommand: the skipped tool is not listed in the pending list' {
         Reset-Fake
         $script:DevTools = @((New-Tool 'NeedsCli' 'winget' @{ RequiredCommand = 'claude' }), (New-Tool 'Plain' 'winget'))
-        Set-Answers 'n'
         Invoke-Install
         $script:log.Contains('Plain [winget]') -and -not $script:log.Contains('NeedsCli [winget]')
     }
@@ -989,9 +955,8 @@ if ($h.Throw) { throw $h.Throw }
         Reset-Fake
         $script:installedNames = @('Up'); $script:installedVersion['Up'] = '1.0.0'; $script:latest['Up'] = 'v1.1.0'
         $script:DevTools = @((New-ScriptTool 'Up' @{ Repo = 'o/up'; VersionSource = 'command' }))
-        Set-Answers 'n'
         Invoke-Install
-        $script:log.Contains('  - Up [script] https://fake/Up.ps1 (update)') -and $script:downloads.Count -eq 0
+        $script:log.Contains('  - Up [script] https://fake/Up.ps1 (update)')
     }
     Test-Case 'Update: installed Repo tool older than latest is re-run with action Updating' {
         Reset-Fake
@@ -1176,69 +1141,15 @@ if ($h.Throw) { throw $h.Throw }
         $b.Count -eq 1 -and $b[0].Name -cmatch '^c1\.toml\.backup\.\d{8}-\d{6}$' -and [IO.File]::ReadAllText($b[0].FullName) -ceq 'old = 1' -and
         $script:log.Contains($b[0].FullName)
     }
-    Test-Case 'remote-config: interactive "y" overwrites; the prompt names the Dest and comes after the diff' {
+    Test-Case 'remote-config: overwrites without asking and without -Yes, after showing the diff' {
         Reset-Fake
         $t = & $cfg 'c1' '.toml'
         $script:DevTools = @($t)
         & $writeDest $t 'old = 1'
         $script:remoteContent[$t.RepoPath] = 'new = 2'
-        Set-Answers 'y', 'y'
         Invoke-Install
-        $overwritePrompt = $script:prompts[1]
-        $e = @($script:events)
-        [IO.File]::ReadAllText($t.Dest) -ceq 'new = 2' -and $script:prompts.Count -eq 2 -and
-        $overwritePrompt.Contains($t.Dest) -and $e.IndexOf('diff: c1') -ge 0 -and $e.IndexOf('diff: c1') -lt $e.IndexOf("prompt: $overwritePrompt")
-    }
-    Test-Case 'remote-config: interactive "n" keeps the existing file, makes no backup, and does not fail the tool' {
-        Reset-Fake
-        $t = & $cfg 'c1' '.toml'
-        $script:DevTools = @($t)
-        & $writeDest $t 'old = 1'
-        $script:remoteContent[$t.RepoPath] = 'new = 2'
-        Set-Answers 'y', 'n'
-        Invoke-Install
-        [IO.File]::ReadAllText($t.Dest) -ceq 'old = 1' -and (& $backups $t).Count -eq 0 -and (Get-Row 'c1').Result -ceq 'OK'
-    }
-    Test-Case 'remote-config: an overwrite answer other than y/yes is treated as no' {
-        Reset-Fake
-        $t = & $cfg 'c1' '.toml'
-        $script:DevTools = @($t)
-        & $writeDest $t 'old = 1'
-        $script:remoteContent[$t.RepoPath] = 'new = 2'
-        Set-Answers 'y', ''
-        Invoke-Install
-        [IO.File]::ReadAllText($t.Dest) -ceq 'old = 1'
-    }
-    Test-Case 'remote-config: -Force skips the Proceed prompt but still asks before overwriting (answer n keeps the file)' {
-        Reset-Fake
-        $t = & $cfg 'c1' '.toml'
-        $script:DevTools = @($t)
-        & $writeDest $t 'old = 1'
-        $script:remoteContent[$t.RepoPath] = 'new = 2'
-        Set-Answers 'n'
-        Invoke-Install -Force
-        $script:prompts.Count -eq 1 -and $script:prompts[0].Contains($t.Dest) -and [IO.File]::ReadAllText($t.Dest) -ceq 'old = 1' -and
-        (& $backups $t).Count -eq 0
-    }
-    Test-Case 'remote-config: -Force with answer y overwrites after the single overwrite prompt' {
-        Reset-Fake
-        $t = & $cfg 'c1' '.toml'
-        $script:DevTools = @($t)
-        & $writeDest $t 'old = 1'
-        $script:remoteContent[$t.RepoPath] = 'new = 2'
-        Set-Answers 'y'
-        Invoke-Install -Force
-        $script:prompts.Count -eq 1 -and [IO.File]::ReadAllText($t.Dest) -ceq 'new = 2' -and (& $backups $t).Count -eq 1
-    }
-    Test-Case 'remote-config: declining one file does not stop the next config from being written' {
-        Reset-Fake
-        $t1 = & $cfg 'c1' '.toml'; $t2 = & $cfg 'c2' '.toml'
-        $script:DevTools = @($t1, $t2)
-        & $writeDest $t1 'old = 1'
-        $script:remoteContent[$t1.RepoPath] = 'new = 1'; $script:remoteContent[$t2.RepoPath] = 'new = 2'
-        Set-Answers 'y', 'n'
-        Invoke-Install
-        [IO.File]::ReadAllText($t1.Dest) -ceq 'old = 1' -and [IO.File]::ReadAllText($t2.Dest) -ceq 'new = 2'
+        [IO.File]::ReadAllText($t.Dest) -ceq 'new = 2' -and $script:prompts.Count -eq 0 -and
+        $script:diffs.Count -eq 1 -and $script:diffs[0].Local -ceq 'old = 1' -and (& $backups $t).Count -eq 1
     }
     Test-Case 'remote-config: invalid JSON for a .json Dest is FAILED, the existing file is untouched, no prompt or backup' {
         Reset-Fake
@@ -1300,34 +1211,19 @@ if ($h.Throw) { throw $h.Throw }
     # ======================================================================================
     $delta = { New-Tool 'delta' 'winget' @{ PostInstall = 'delta' } }
 
-    Test-Case 'delta post-install: answering y configures git pager, diffFilter and navigate' {
+    Test-Case 'delta post-install: configures git pager, diffFilter and navigate without asking' {
         Reset-Fake
         $script:DevTools = @((& $delta))
-        Set-Answers 'y', 'y'
         Invoke-Install
-        $script:prompts[1] -ceq 'Configure git to use delta as pager? (y/N)' -and
+        $script:prompts.Count -eq 0 -and
         ($script:gitCalls -join '|') -ceq 'git config --global core.pager delta|git config --global interactive.diffFilter delta --color-only|git config --global delta.navigate true'
     }
-    Test-Case 'delta post-install: answering n leaves git untouched' {
-        Reset-Fake
-        $script:DevTools = @((& $delta))
-        Set-Answers 'y', 'n'
-        Invoke-Install
-        $script:prompts.Count -eq 2 -and $script:gitCalls.Count -eq 0 -and (Get-Row 'delta').Result -ceq 'OK'
-    }
-    Test-Case 'delta post-install: -Force configures git without asking' {
-        Reset-Fake
-        $script:DevTools = @((& $delta))
-        Invoke-Install -Force
-        $script:prompts.Count -eq 0 -and $script:gitCalls.Count -eq 3
-    }
-    Test-Case 'delta post-install: is not offered when the delta install failed' {
+    Test-Case 'delta post-install: does not run when the delta install failed' {
         Reset-Fake
         $script:failIds['id.delta'] = 1
         $script:DevTools = @((& $delta))
-        Set-Answers 'y'
         Invoke-Install
-        $script:prompts.Count -eq 1 -and $script:gitCalls.Count -eq 0 -and (Get-Row 'delta').Result -ceq 'FAILED'
+        $script:gitCalls.Count -eq 0 -and (Get-Row 'delta').Result -ceq 'FAILED'
     }
     Test-Case 'delta post-install: is not offered when delta is already installed' {
         Reset-Fake
