@@ -1,5 +1,6 @@
 """new-sheet.py の単体テスト。python -m unittest claude/skills/visual-explain/tests/test_new_sheet.py"""
 import importlib.util
+import json
 import os
 import re
 import tempfile
@@ -319,11 +320,42 @@ class NewSheetTest(unittest.TestCase):
         self.assertEqual(main.count('class="sequence-lane"'), 4)
         self.assertEqual(main.count('stroke-dasharray="5 4"'), 2)
         self.assertEqual(main.count('class="sequence-step key"'), 2)
-        self.assertEqual(main.count('class="sequence-controls"'), 1)
+        self.assertEqual(main.count('class="step-controls"'), 1)
         self.assertIn('data-step-target="" aria-pressed="true">全体', main)
         self.assertIn('data-step-target="3" aria-pressed="false">再試行', main)
         self.assertIn('&amp; &lt;script&gt; を含む注釈', main)
         self.assertNotIn('<script>', main)
+
+    def test_source_link_embeds_the_lines_it_points_to(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / 'a.py'
+            src.write_text('\n'.join(f'行 {i} </script>' for i in range(1, 101)), encoding='utf-8')
+            (Path(d) / 'b.bin').write_bytes(b'\0\n' * 9)
+            token = src.as_posix()
+            one = ns.source_excerpt(f'{token}:10')
+            self.assertEqual((one['start'], one['first'], one['last'], len(one['lines'])), (7, 10, 10, 7))
+            self.assertEqual(ns.source_excerpt(f'{token}:1')['start'], 1)
+            self.assertEqual(ns.source_excerpt(f'{token}:99-400')['last'], 100)
+            self.assertEqual(len(ns.source_excerpt(f'{token}:5-90')['lines']), ns.PEEK_LINES)
+            self.assertIsNone(ns.source_excerpt(f'{token}:101'))
+            self.assertIsNone(ns.source_excerpt(f'{Path(d).as_posix()}/b.bin:1'))
+            page = ns.build(f'# 対応不要 | x\n\n## 項目\n- a: b\n  根拠: {token}:10\n', 'R')
+            data = re.search(r'id="source-data">(.*?)</script>', page, re.S).group(1)
+            self.assertEqual(json.loads(data)[f'{token}:10'], one)
+        self.assertNotIn('id="source-data"', ns.build('# 対応不要 | x\n\n## 項目\n- a: b\n  根拠: none.py:3\n', 'R'))
+
+    def test_small_figure_and_table_sections_are_paired(self):
+        table = '| a | b |\n|---|---|\n| 1 | 2 |\n'
+        figure = '```flow\n押す -> !出る\n```\n'
+        def pairs(*sections):
+            return ns.build('# 対応不要 | x\n' + ''.join(f'## 節{i}\n{s}' for i, s in enumerate(sections)), 'R').count('<div class="pair">')
+        self.assertEqual(pairs(table, figure), 1)
+        self.assertEqual(pairs(table, figure, table), 1)
+        self.assertEqual(pairs(table, '本文だけ\n', figure), 0)
+        self.assertEqual(pairs(table, '```py\nx\n```\n' + table), 0)
+        self.assertEqual(pairs(table, 'あ' * 70 + '\n\n' + 'い' * 70 + '\n\n' + figure), 0)
+        self.assertEqual(pairs(table, '```flow\na -> b -> c -> d\n```\n'), 0)     # 幅 640px の図
+        self.assertEqual(pairs(table, '| a |\n|---|\n' + '| 1 |\n' * 8), 0)
 
     def test_sequence_fence_rejects_unknown_actors_and_missing_labels(self):
         header = '# 対応不要 | x\n```sequence\n'

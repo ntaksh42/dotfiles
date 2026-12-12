@@ -193,7 +193,56 @@ def key_name(s: str):
 def linked(markup: str, name) -> str:
     """箱の名前に根拠のリンクがあり、ファイルが実在するなら、箱をエディタで開くリンクで包む。"""
     uri = LINKER(name.link) if LINKER and getattr(name, 'link', '') else None
-    return f'<a class="src" href="{html.escape(uri)}">{markup}</a>' if uri else markup
+    return f'<a class="src" href="{html.escape(uri)}" data-src="{html.escape(name.link)}">{markup}</a>' if uri else markup
+
+
+def take_steps(lines, kind):
+    """`@steps` の行と、`@番号 説明` の行を抜き出す。返り値は (段階を追う図か, 番号 -> 説明, 残りの行)。"""
+    steps, notes, rest = False, {}, []
+    for line in lines:
+        m = re.match(r'^@(\d+)\s+(.+)$', line)
+        if line == '@steps':
+            steps = True
+        elif m:
+            if int(m.group(1)) in notes:
+                raise ValueError(f'{kind} の段の説明 @{m.group(1)} が 2 回ある')
+            notes[int(m.group(1))] = m.group(2).strip()
+        else:
+            rest.append(line)
+    if notes and not steps:
+        raise ValueError(f'{kind} の段の説明 (@番号 説明) は、先頭に @steps を書いた図でだけ使う')
+    return steps, notes, rest
+
+
+def lit(markup: str, steps) -> str:
+    """段階の番号を付ける。SHEET_JS が、選んだ段階の番号を持たない要素を薄くする。"""
+    return f'<g data-step="{" ".join(map(str, steps))}">{markup}</g>' if steps else markup
+
+
+def step_controls(labels, titles=None) -> str:
+    """段階を送るボタン。JavaScript が無ければ隠れたままになり、図の全体が見える。"""
+    buttons = ['<button type="button" data-step-move="-1">前へ</button>',
+               '<button type="button" data-step-move="1">次へ</button>',
+               '<button type="button" data-step-target="" aria-pressed="true">全体</button>']
+    for i, label in enumerate(labels, 1):
+        hint = f' title="{html.escape(titles[i - 1])}" aria-label="{i}: {html.escape(titles[i - 1])}"' if titles else ''
+        buttons.append(f'<button type="button" data-step-target="{i}" aria-pressed="false"{hint}>{html.escape(label)}</button>')
+    return '<div class="step-controls" role="group" aria-label="強調する段階" hidden>' + ''.join(buttons) + '</div>'
+
+
+def step_figure(diagram: str, names, notes, kind) -> str:
+    """図の下に段階を送るボタンと、段ごとの説明を置く。names は段の名前の列。"""
+    if len(names) < 2:
+        raise ValueError(f'{kind} の @steps には段が 2 つ以上要る')
+    unknown = [n for n in sorted(notes) if not 1 <= n <= len(names)]
+    if unknown:
+        raise ValueError(f'{kind} の段の説明 @{unknown[0]} に当たる段が無い (段は 1〜{len(names)})')
+    listed = ''.join(f'<p class="step-note" data-step="{n}"><b>{n} {html.escape(names[n - 1])}:</b> {html.escape(notes[n])}</p>'
+                     for n in sorted(notes))
+    if listed:
+        listed = f'<div class="step-notes">{listed}</div>'
+    return (f'<div class="step-scroll">{diagram}</div>'
+            + step_controls([str(i) for i in range(1, len(names) + 1)], names) + listed)
 
 
 FOLD = 4   # flow の 1 段に並べる箱の上限。超えたら 2 段に折り返す
@@ -206,6 +255,7 @@ def unify_arrows(s: str) -> str:
 
 def flow(code: str) -> str:
     caption, lines = split_caption(code)
+    steps, notes, lines = take_steps(lines, 'flow')
     rows = []
     for line in map(unify_arrows, lines):
         m = re.match(r'^([^:：]{1,16})[:：]\s*(.*)$', line)
@@ -223,6 +273,9 @@ def flow(code: str) -> str:
         per = -(-len(boxes) // 2)
         rows = [(label, boxes[:per]), ('', boxes[per:])]
     n = max(len(b) for _, b in rows)
+
+    def at(r, i):   # 縦に並ぶ箱を 1 つの段にする。折り返した流れは通し番号
+        return [i + 1 + (r * per if folded else 0)] if steps else None
     label_w = max((text_w(l) for l, _ in rows), default=0)
     label_w = min(label_w + 20, 140) if label_w else 0
     # FIG_W に収まるよう、箱が多いほど矢印の間を詰める。箱の幅は 96 を下限にし、収まらなければ図を広げる
@@ -251,9 +304,9 @@ def flow(code: str) -> str:
             y += 40
             if folded:   # 前の段の最後の箱から、この段の最初の箱へ折り返す矢印
                 x_end, x_start, mid = prev[2], PAD + label_w + bw / 2, y - 20
-                body.append(f'<g><polyline points="{x_end:.0f},{prev[1]:.0f} {x_end:.0f},{mid:.0f} '
-                            f'{x_start:.0f},{mid:.0f} {x_start:.0f},{y - 2:.0f}"/>'
-                            + arrow_head(x_start, mid, x_start, y - 2) + '</g>')
+                body.append(lit(f'<g><polyline points="{x_end:.0f},{prev[1]:.0f} {x_end:.0f},{mid:.0f} '
+                                f'{x_start:.0f},{mid:.0f} {x_start:.0f},{y - 2:.0f}"/>'
+                                + arrow_head(x_start, mid, x_start, y - 2) + '</g>', at(r_idx, 0)))
         cy = y + bh / 2
         if row_label:
             body.append(text_el(PAD, cy, row_label, anchor='start'))
@@ -271,24 +324,29 @@ def flow(code: str) -> str:
                 g_cls = 'expected'
             else:
                 g_cls = 'key' if key else ''
-            body.append(linked(f'<g class="{g_cls}">{box}</g>' if g_cls else f'<g>{box}</g>', nm))
+            body.append(lit(linked(f'<g class="{g_cls}">{box}</g>' if g_cls else f'<g>{box}</g>', nm), at(r_idx, i)))
             if i:
                 x0, x1 = x - gap + 4, x - 6
-                body.append(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
-                            f'<path d="M{x1 - 8:.0f} {cy - 6:.0f} L{x1:.0f} {cy:.0f} L{x1 - 8:.0f} {cy + 6:.0f}"/></g>')
+                body.append(lit(f'<g><line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>'
+                                f'<path d="M{x1 - 8:.0f} {cy - 6:.0f} L{x1:.0f} {cy:.0f} L{x1 - 8:.0f} {cy + 6:.0f}"/></g>',
+                                at(r_idx, i)))
             connect = (prev[0][i] and key) or ((discrepancy_pair or before_after_pair) and (prev[0][i] or key)) if (not folded and prev is not None and i < len(prev[0])) else False
             if connect:
                 cx = x + bw / 2
                 c_cls = 'changed' if before_after_pair else 'key'
-                body.append(f'<g class="{c_cls}"><line x1="{cx:.0f}" y1="{prev[1]:.0f}" x2="{cx:.0f}" y2="{y:.0f}" '
-                            f'stroke-dasharray="6 5"/></g>')
+                body.append(lit(f'<g class="{c_cls}"><line x1="{cx:.0f}" y1="{prev[1]:.0f}" x2="{cx:.0f}" y2="{y:.0f}" '
+                                f'stroke-dasharray="6 5"/></g>', at(r_idx, i)))
         prev = ([k for k, _ in boxes], y + bh, PAD + label_w + (len(boxes) - 1) * (bw + gap) + bw / 2)
         y += bh
     if folded:
         rows = [(rows[0][0], rows[0][1] + rows[1][1])]
     description = '。'.join((f'{name}、' if name else '') + ' → '.join(box for _, box in boxes)
                           for name, boxes in rows)
-    return svg(y + PAD, body, f'{caption}。{description}' if caption else description, width)
+    diagram = svg(y + PAD, body, f'{caption}。{description}' if caption else description, width)
+    if not steps:
+        return diagram
+    columns = [[str(b[i][1]) for _, b in rows if i < len(b)] for i in range(max(len(b) for _, b in rows))]
+    return step_figure(diagram, [' / '.join(dict.fromkeys(names)) for names in columns], notes, 'flow')
 
 
 NUM = re.compile(r'-?\d+(?:\.\d+)?')
@@ -380,7 +438,7 @@ def sequence(code: str) -> str:
     header_height = max(map(len, actor_lines)) * LINE_H + 12
     header_bottom = top + header_height
     y = header_bottom + 10
-    arrows, buttons, descriptions = [], [], []
+    arrows, step_labels, descriptions = [], [], []
     for i, line in enumerate(lines, 1):
         key, rest = key_name(unify_arrows(line))
         route, _, content = rest.partition('|')
@@ -408,8 +466,7 @@ def sequence(code: str) -> str:
         if note:
             group += text_el(mid, arrow_y + 6 + len(note) * LINE_H / 2, note, cls='sequence-note')
         arrows.append(f'<g class="{cls}" data-step="{i}">{group}</g>')
-        if steps:
-            buttons.append(f'<button type="button" data-step-target="{i}" aria-pressed="false">{html.escape(label)}</button>')
+        step_labels.append(label)
         route_description = f'{sender} → {recipient}'
         if operator == '-x':
             route_description += '（不達）'
@@ -425,10 +482,7 @@ def sequence(code: str) -> str:
         body.append(text_el(x, top + header_height / 2, name_lines, cls='sequence-actor'))
         body.append(f'<line class="sequence-lane" x1="{x:.0f}" y1="{header_bottom:.0f}" x2="{x:.0f}" y2="{y:.0f}" stroke-dasharray="4 4"/>')
     diagram = svg(y, body + arrows, caption or 'やり取りの図', width, fit=False)
-    controls = ''
-    if steps:
-        buttons.insert(0, '<button type="button" data-step-target="" aria-pressed="true">全体</button>')
-        controls = '<div class="sequence-controls" role="group" aria-label="強調する段階" hidden>' + ''.join(buttons) + '</div>'
+    controls = step_controls(step_labels) if steps else ''
     description = ('<figcaption><details class="sequence-description"><summary>やり取りを文章で読む</summary>'
                    '<ol>' + ''.join(descriptions) + '</ol></details></figcaption>')
     return (f'<figure class="figure sequence-figure">{controls}'
@@ -446,6 +500,8 @@ def arrow_head(x0, y0, x1, y1):
 
 def graph(code: str) -> str:
     caption, lines = split_caption(code)
+    steps, notes, lines = take_steps(lines, 'graph')
+    step_names, step_at = [], {}   # 段の名前の列、箱の名前か (元, 先) -> 段の番号の列
     nodes, edges, clusters = {}, [], []   # 名前 -> 要点か、(元, 先, ラベル, 要点か)、(枠の名前, [箱])
     links = {}
 
@@ -476,6 +532,10 @@ def graph(code: str) -> str:
                 raise ValueError(f'graph の矢印が同じ箱に戻っている: {a} — 別の箱を経由して戻す')
             last = i == len(names) - 2
             edges.append((a, b, label if last else '', key and last))
+        if steps:   # 矢印の 1 行を 1 段にする
+            step_names.append(' → '.join(names))
+            for item in dict.fromkeys([*names, *zip(names, names[1:])]):
+                step_at.setdefault(item, []).append(len(step_names))
     if not edges:
         raise ValueError('graph の図に矢印が無い — 「元 -> 先 | 矢印の言葉」を 1 行 1 本で書く')
 
@@ -535,9 +595,9 @@ def graph(code: str) -> str:
 
     # 枝分かれの無い流れは横に並べる (FIG_W を超えるなら chain が段を折り返す。@枠 も同じ段に収まるなら横並びにする)
     if len(layers) == len(nodes) and all(rank[b] == rank[a] + 1 for a, b, *_ in forward) and not returns:
-        chained = chain([layer[0] for layer in layers], nodes, edges, caption, links, clusters)
+        chained = chain([layer[0] for layer in layers], nodes, edges, caption, links, clusters, step_at)
         if chained is not None:
-            return chained
+            return step_figure(chained, step_names, notes, 'graph') if steps else chained
     side = (120 if any(label for _, _, label, _ in returns) else 60) if returns else 0   # 戻りの矢印を通す右の余白
     width = max(380, max(map(len, layers)) * 150 + 2 * PAD + side)   # 横に 4 つ並んでも FIG_W に収める
     body, y = [], PAD
@@ -561,7 +621,7 @@ def graph(code: str) -> str:
             if n in wrapped:
                 box = (f'<rect x="{cx - bw / 2:.0f}" y="{y:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="8"/>'
                        + text_el(cx, y + bh / 2, wrapped[n]))
-                boxes.append(linked(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>', links.get(n, '')))
+                boxes.append(lit(linked(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>', links.get(n, '')), step_at.get(n)))
         y += bh + gap
     labels = []
     for path, label, key in paths:
@@ -572,11 +632,12 @@ def graph(code: str) -> str:
         line = ' '.join(f'{px:.0f},{py:.0f}' for px, py in points)
         arrow = f'<polyline points="{line}"/>' + arrow_head(*points[-2], *points[-1])
         cls = ' class="key"' if key else ''
-        body.append(f'<g{cls}>{arrow}</g>')
+        on = step_at.get((path[0], path[-1]))
+        body.append(lit(f'<g{cls}>{arrow}</g>', on))
         if label:
             (x0, y0), (x1, y1) = points[-2], points[-1]
-            labels.append(f'<g{cls}>' + text_el(x0 + (x1 - x0) * 0.5, y0 + (y1 - y0) * 0.45,
-                                                wrap(label, 150, split_long=True), cls='edge-label') + '</g>')
+            labels.append(lit(f'<g{cls}>' + text_el(x0 + (x1 - x0) * 0.5, y0 + (y1 - y0) * 0.45,
+                                                    wrap(label, 150, split_long=True), cls='edge-label') + '</g>', on))
     frames = []
     for title, names in clusters:
         x0 = min(pos[n][0] - pos[n][3] / 2 for n in names) - 10
@@ -594,11 +655,12 @@ def graph(code: str) -> str:
         pts = [(ax + aw / 2, sy), (lane, sy), (lane, ty), (bx + bw / 2 + 6, ty)]
         line = ' '.join(f'{px:.0f},{py:.0f}' for px, py in pts)
         cls = 'back key' if key else 'back'
-        labels.append(f'<g class="{cls}"><polyline points="{line}"/>' + arrow_head(*pts[-2], *pts[-1])
-                      + (text_el(lane + 8, (sy + ty) / 2, wrap(label, side - 34, split_long=True), anchor='start', cls='edge-label')
-                         if label else '') + '</g>')
+        labels.append(lit(f'<g class="{cls}"><polyline points="{line}"/>' + arrow_head(*pts[-2], *pts[-1])
+                          + (text_el(lane + 8, (sy + ty) / 2, wrap(label, side - 34, split_long=True), anchor='start', cls='edge-label')
+                             if label else '') + '</g>', step_at.get((a, b))))
     description = '。'.join(f'{a} → {b}' + (f' ({label})' if label else '') for a, b, label, _ in edges)
-    return svg(y - gap + PAD, frames + body + boxes + labels, f'{caption}。{description}' if caption else description, width)
+    diagram = svg(y - gap + PAD, frames + body + boxes + labels, f'{caption}。{description}' if caption else description, width)
+    return step_figure(diagram, step_names, notes, 'graph') if steps else diagram
 
 
 CHAIN_BW = 120
@@ -612,10 +674,10 @@ def chain_width(n, edges, bw=CHAIN_BW):
     return max(380, n * bw + (n - 1) * chain_gap(edges) + 2 * PAD)
 
 
-def chain(order, nodes, edges, caption, links=None, clusters=None):
+def chain(order, nodes, edges, caption, links=None, clusters=None, at=None):
     """graph のうち一直線のものを横に並べる。矢印の言葉は矢印の上に置く。
     横一列で FIG_W を超えるなら 2 段に折り返し、段をまたぐ矢印の言葉は折り返しの横線に置く。"""
-    gap = chain_gap(edges)
+    gap, at = chain_gap(edges), at or {}
     # 文字の長い箱は 2 行に収まる幅まで広げる。1 段に収まる数ずつ折り返し、段の箱の数はそろえる
     bw = round(min(200, max(CHAIN_BW, max(text_w(n) for n in order) / 2 + 24)))
     most = max(1, int((FIG_W - 2 * PAD + gap) // (bw + gap)))
@@ -659,18 +721,18 @@ def chain(order, nodes, edges, caption, links=None, clusters=None):
                     f'{x_start:.0f},{mid:.0f} {x_start:.0f},{y - 6:.0f}"/>' + arrow_head(x_start, mid, x_start, y - 6))
             if label:
                 part += text_el((x_start + x_end) / 2, mid, label, cls='edge-label')
-            body.append(f'<g class="key">{part}</g>' if key else f'<g>{part}</g>')
+            body.append(lit(f'<g class="key">{part}</g>' if key else f'<g>{part}</g>', at.get((order[i - 1], n))))
         cy = y + bh / 2
         x = left + col * (bw + gap)
         box = f'<rect x="{x:.0f}" y="{y:.0f}" width="{bw}" height="{bh:.0f}" rx="8"/>' + text_el(x + bw / 2, cy, lines_)
-        body.append(linked(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>', (links or {}).get(n, '')))
+        body.append(lit(linked(f'<g class="key">{box}</g>' if nodes[n] else f'<g>{box}</g>', (links or {}).get(n, '')), at.get(n)))
         if col:
             label, key = labels[(order[i - 1], n)]
             x0, x1 = x - gap + 4, x - 6
             part = f'<line x1="{x0:.0f}" y1="{cy:.0f}" x2="{x1:.0f}" y2="{cy:.0f}"/>' + arrow_head(x0, cy, x1, cy)
             if label != ['']:
                 part += text_el(x - gap / 2, cy - 6 - len(label) * LINE_H / 2, label, cls='edge-label')
-            body.append(f'<g class="key">{part}</g>' if key else f'<g>{part}</g>')
+            body.append(lit(f'<g class="key">{part}</g>' if key else f'<g>{part}</g>', at.get((order[i - 1], n))))
     for title, lo, hi in cluster_spans:
         ry = row_y[lo // per]
         x0 = left + (lo % per) * (bw + gap) - 8
