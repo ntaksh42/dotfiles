@@ -1,4 +1,4 @@
-# claude/hooks/japanese-check.mjs を ~/.claude/hooks/ へ置き、~/.claude/settings.json の PreToolUse hook に登録する。
+# claude/hooks/japanese-check.mjs と、それが import する transcript.mjs を ~/.claude/hooks/ へ置き、~/.claude/settings.json の PreToolUse hook に登録する。
 # 既存の hooks は残し、japanese-check.mjs の登録を exec form に揃える。
 # 旧名 jp-deslop-check.mjs（スキル名の変更前）の登録とファイルは取り除く。
 # 使い方: pwsh -NoProfile -File tools/Install-JapaneseHook.ps1 [-ClaudeDir <path>]
@@ -8,8 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$source = Join-Path $PSScriptRoot '..\claude\hooks\japanese-check.mjs'
-$remote = 'https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/hooks/japanese-check.mjs'
+$remoteBase = 'https://raw.githubusercontent.com/ntaksh42/dotfiles/main/claude/hooks'
 $hooksDir = Join-Path $ClaudeDir 'hooks'
 $target = Join-Path $hooksDir 'japanese-check.mjs'
 $settingsFile = Join-Path $ClaudeDir 'settings.json'
@@ -18,14 +17,18 @@ $matcher = 'Write|Edit|MultiEdit|Bash|PowerShell'
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node が見つからない（hook の実行に必要）' }
 
 New-Item -ItemType Directory -Path $hooksDir -Force | Out-Null
-if (Test-Path -LiteralPath $source) {
-    Copy-Item -LiteralPath $source -Destination $target -Force
-} else {
-    # Install-DevTools は GitHub から本スクリプトだけを一時フォルダへ取得して実行するため、手元に hook が無い
-    $content = (Invoke-WebRequest -Uri $remote -UseBasicParsing).Content
-    [System.IO.File]::WriteAllText($target, $content, (New-Object System.Text.UTF8Encoding $false))
+foreach ($file in 'transcript.mjs', 'japanese-check.mjs') {
+    $source = Join-Path $PSScriptRoot "..\claude\hooks\$file"
+    $dest = Join-Path $hooksDir $file
+    if (Test-Path -LiteralPath $source) {
+        Copy-Item -LiteralPath $source -Destination $dest -Force
+    } else {
+        # Install-DevTools は GitHub から本スクリプトだけを一時フォルダへ取得して実行するため、手元に hook が無い
+        $content = (Invoke-WebRequest -Uri "$remoteBase/$file" -UseBasicParsing).Content
+        [System.IO.File]::WriteAllText($dest, $content, (New-Object System.Text.UTF8Encoding $false))
+    }
+    Write-Host "配置: $dest"
 }
-Write-Host "配置: $target"
 
 # 旧名の hook が残ると、存在しないスキル jp-deslop の読み込みを待って書き込みを止め続ける
 $legacy = Join-Path $hooksDir 'jp-deslop-check.mjs'

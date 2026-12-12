@@ -1335,7 +1335,11 @@ try {
     function Get-DotfilesProfileUpdates { if ($script:fakeProfileThrow) { throw 'offline' }; $script:fakeProfileUpdates }
     function Get-DotfilesRemoteConfig { param($Tool) if ($null -eq $script:fakeRules) { throw 'offline' }; $script:fakeRules }
     function Test-DevToolPluginUpToDate { param($Tool) $script:fakePlugin }
-    Set-CmdAvailable -Present claude
+    function Test-DevToolRemoteFilesUpToDate { param($Tool) if ($Tool.Name -in $script:fakeStaleTools) { $false } else { $script:fakeRemote } }
+    function Test-DevToolRemoteTreeUpToDate { param($Tool) if ($Tool.Name -in $script:fakeStaleTools) { $false } else { $script:fakeRemote } }
+    $script:fakeStaleTools = @(); $script:fakeRemote = $true
+    $deployCommands = @('claude', 'node', 'code', 'agy', 'uv')
+    Set-CmdAvailable -Present $deployCommands
     $deploy = {
         param($claudeText, $codexText)
         $d = New-Scratch
@@ -1350,7 +1354,46 @@ try {
     Test-Case 'Test-DotfilesDeployment: everything current reports OK on every row' {
         $script:fakeProfileThrow = $false; $script:fakeProfileUpdates = @(); $script:fakeRules = "rules`n"; $script:fakePlugin = $true
         $r = & $deploy "rules`r`n" "rules"
-        $r.Rows.Count -eq 4 -and @($r.Rows | Where-Object Status -ne 'OK').Count -eq 0
+        @('dotfiles skills', 'claude settings', 'quality hooks', 'Codex hooks' | Where-Object { $_ -notin $r.Rows.Target }).Count -eq 0 -and
+        'Waypoint' -notin $r.Rows.Target -and @($r.Rows | Where-Object Status -ne 'OK').Count -eq 0
+    }
+    Test-Case 'Test-DotfilesDeployment: stale skills and hooks report 古い, and tools without their command are left out' {
+        $script:fakeStaleTools = @('dotfiles skills', 'reply-check hook')
+        Set-CmdAvailable -Present 'claude', 'node', 'code', 'uv' -Absent 'agy'
+        $r = & $deploy 'rules' 'rules'
+        $script:fakeStaleTools = @()
+        Set-CmdAvailable -Present $deployCommands
+        $stale = @($r.Rows | Where-Object Status -eq '古い')
+        ($stale.Target -join ',') -ceq 'dotfiles skills,reply-check hook' -and $stale[0].Fix -eq 'Install-DevTools' -and
+        'Antigravity CLI hooks' -notin $r.Rows.Target
+    }
+    Test-Case 'Save-DotfilesDeploymentStatus writes only stale rows, keeps the file when offline, and Clear removes it' {
+        $la = New-Scratch
+        $oldLocal = $env:LOCALAPPDATA
+        $rowsFunction = ${function:Test-DotfilesDeployment}
+        try {
+            $env:LOCALAPPDATA = $la
+            function Test-DotfilesDeployment { $script:fakeRows }
+            $path = Get-DotfilesDeploymentStatusPath
+            $script:fakeRows = @([pscustomobject]@{ Target = 'a'; Status = 'OK'; Fix = 'x' })
+            Save-DotfilesDeploymentStatus
+            $none = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            $script:fakeRows += [pscustomobject]@{ Target = 'スキル'; Status = '古い'; Fix = 'y' }
+            Save-DotfilesDeploymentStatus
+            $one = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            $script:fakeRows = @([pscustomobject]@{ Target = 'a'; Status = '不明'; Fix = 'x' })
+            Save-DotfilesDeploymentStatus
+            $kept = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).stale.Count
+            $attempt = Join-Path $la 'dotfiles\deploy-status.attempt'
+            Set-Content -LiteralPath $attempt -Value ''
+            Clear-DotfilesDeploymentStatus
+            $none.stale -is [array] -and $none.stale.Count -eq 0 -and $one.stale.Count -eq 1 -and $one.stale[0].target -ceq 'スキル' -and
+            $kept -eq 1 -and -not (Test-Path -LiteralPath $path) -and -not (Test-Path -LiteralPath $attempt)
+        }
+        finally {
+            $env:LOCALAPPDATA = $oldLocal
+            ${function:Test-DotfilesDeployment} = $rowsFunction
+        }
     }
     Test-Case 'Test-DotfilesDeployment: stale rules, missing AGENTS.md, profile and plugin updates report 古い' {
         $script:fakeProfileThrow = $false; $script:fakeProfileUpdates = @(@{ Tool = @{} }); $script:fakeRules = 'new'; $script:fakePlugin = $false
@@ -1359,10 +1402,11 @@ try {
         $r.Rows[1].Fix -eq 'tools/Install-AgentInstructions.ps1'
     }
     Test-Case 'Test-DotfilesDeployment: failed downloads and a missing claude command report 不明' {
-        $script:fakeProfileThrow = $true; $script:fakeRules = $null; $script:fakePlugin = $true
+        $script:fakeProfileThrow = $true; $script:fakeRules = $null; $script:fakePlugin = $true; $script:fakeRemote = $null
         Set-CmdAvailable -Absent claude
         $r = & $deploy 'x' 'x'
-        $r.Profile -eq '不明' -and $r.Claude -eq '不明' -and $r.Codex -eq '不明' -and $r.Plugin -eq '不明'
+        $r.Profile -eq '不明' -and $r.Claude -eq '不明' -and $r.Codex -eq '不明' -and $r.Plugin -eq '不明' -and
+        @($r.Rows | Where-Object Status -ne '不明').Count -eq 0
     }
 
     # =====================================================================================

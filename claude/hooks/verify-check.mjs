@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { toolUsesThisTurn } from './transcript.mjs'
+import { stripHeredocs, toolUsesThisTurn } from './transcript.mjs'
 
 const SKILL_NAME = 'verify-before-done'
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
@@ -41,13 +41,8 @@ const VERIFY_COMMAND = new RegExp([
 ].join('|'), 'i')
 
 function stripQuotedAndHeredoc(command) {
-  let text = String(command ?? '')
-  // ヒアドキュメントの本文 (<<EOF から EOF の行まで)。開始行は残す
-  text = text.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2[ \t]*(?=\r?\n|$)/g, '<<$2$3')
-  // PowerShell の here-string
-  text = text.replace(/@(['"])\r?\n[\s\S]*?\r?\n\1@/g, 'Q')
   // 引用符の中身。書き込み先が引用符付きのパスでも判定できるよう、Q を残す
-  return text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, 'Q')
+  return stripHeredocs(command).replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, 'Q')
 }
 
 export function isWriteCommand(command) {

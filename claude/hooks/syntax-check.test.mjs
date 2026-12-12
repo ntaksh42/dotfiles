@@ -1,12 +1,12 @@
 // 実行: node --test claude/hooks/syntax-check.test.mjs
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { check } from './syntax-check.mjs'
+import { changedByShell, check, decide } from './syntax-check.mjs'
 
 const script = fileURLToPath(new URL('./syntax-check.mjs', import.meta.url))
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0
@@ -54,4 +54,27 @@ test('hook として実行すると、壊れたファイルで decision: block �
   const broken = spawnSync(process.execPath, [script], { input: '{not json', encoding: 'utf8' })
   assert.equal(broken.status, 0)
   assert.equal(broken.stdout, '')
+})
+
+test('シェルで書き換えたファイルは、cd・変数・Git Bash のパスをたどって見つける', t => {
+  const path = file(t, 'bad.mjs', 'const = 2\n')
+  const dir = dirname(path)
+  const run = (command, extra) => changedByShell({ tool_name: 'Bash', cwd: tmpdir(), tool_input: { command }, ...extra })
+  assert.deepEqual(run(`cd "${dir}" && sed -i s/a/b/ bad.mjs`), [path])
+  assert.deepEqual(run(`D="${dir}"; python - <<'EOF'\nopen("$D/bad.mjs", "w")\nEOF`), [path])
+  if (process.platform === 'win32') {
+    const posix = dir.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`)
+    assert.equal(run(`cat > "${posix}/bad.mjs" <<'EOF'\nx\nEOF`).length, 1)
+  }
+  assert.deepEqual(run('cat none.mjs'), [])
+  assert.equal(decide({ tool_name: 'PowerShell', cwd: dir, tool_input: { command: 'Set-Content bad.mjs x' } }).decision, 'block')
+})
+
+test('コマンドの実行より前から壊れているファイルは、読んだだけなら知らせない', t => {
+  const path = file(t, 'bad.mjs', 'const = 2\n')
+  const old = new Date(Date.now() - 30_000)
+  utimesSync(path, old, old)
+  const input = { tool_name: 'Bash', cwd: dirname(path), tool_input: { command: 'cat bad.mjs' } }
+  assert.equal(decide({ ...input, duration_ms: 100 }), undefined)
+  assert.equal(decide({ ...input, duration_ms: 40_000 }).decision, 'block')
 })

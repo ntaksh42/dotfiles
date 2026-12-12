@@ -35,7 +35,17 @@ try {
         (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\created-link.mjs'))
     }
 
-    Test-Case 'Quality installer registers syntax-check and context-hint once each and keeps others' {
+    Test-Case 'Japanese installer places transcript.mjs and the hook denies a shell write' {
+        $claudeDir = Join-Path $scratch 'japanese'
+        & (Join-Path $repo 'tools\Install-JapaneseHook.ps1') -ClaudeDir $claudeDir 6>$null
+        $transcript = Join-Path $claudeDir 'empty.jsonl'
+        Set-Content -LiteralPath $transcript -Value '{}'
+        $payload = @{ tool_name = 'Bash'; tool_input = @{ command = "echo 'テストです' > README.md" }; transcript_path = $transcript } | ConvertTo-Json -EscapeHandling EscapeNonAscii
+        $out = $payload | node (Join-Path $claudeDir 'hooks\japanese-check.mjs')
+        (ConvertFrom-Json ($out -join '')).hookSpecificOutput.permissionDecision -eq 'deny'
+    }
+
+    Test-Case 'Quality installer registers its four hooks once each and keeps others' {
         $claudeDir = Join-Path $scratch 'quality'
         New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
         $old = @{ hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = 'node'; args = @('other.mjs') }) }) } }
@@ -46,7 +56,11 @@ try {
         $hooks = (Get-Content -LiteralPath (Join-Path $claudeDir 'settings.json') -Raw | ConvertFrom-Json).hooks
         $post = @($hooks.PostToolUse | Where-Object { @($_.hooks.args) -match 'syntax-check\.mjs$' })
         $stop = @($hooks.Stop)
-        $post.Count -eq 1 -and $post[0].matcher -eq 'Write|Edit|MultiEdit' -and $stop.Count -eq 2 -and
+        $post.Count -eq 1 -and $post[0].matcher -eq 'Write|Edit|MultiEdit|Bash|PowerShell' -and $stop.Count -eq 2 -and
+        @($hooks.PreToolUse | Where-Object { @($_.hooks.args) -match 'review-check\.mjs$' }).Count -eq 1 -and
+        @($hooks.SessionStart | Where-Object { @($_.hooks.args) -match 'deploy-check\.mjs$' }).Count -eq 1 -and
+        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\review-check.mjs')) -and
+        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\deploy-check.mjs')) -and
         @($stop | Where-Object { @($_.hooks.args) -match 'context-hint\.mjs$' }).Count -eq 1 -and
         (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\context-hint.mjs'))
     }
@@ -67,6 +81,23 @@ try {
         (Test-Path -LiteralPath (Join-Path $codexDir 'hooks\compact-reinject.mjs')) -and
         (ConvertFrom-Json $out).hookSpecificOutput.hookEventName -eq 'UserPromptSubmit'
     }
+    # 名前が合わないと Test-DevToolRemoteFilesUpToDate が配置直後でも「古い」と判定し続ける
+    Test-Case 'Every RemoteFiles entry of the hook tools is installed under the same file name' {
+        $script:DotfilesRawBase = 'https://example.invalid/main'
+        . (Join-Path $repo 'app-settings\pwsh\profile.d\devtools-catalog.ps1')
+        $missing = @(foreach ($tool in $script:DevTools | Where-Object { $_.Name -match ' hooks?$' -and $_.RemoteFiles }) {
+            $target = Join-Path $scratch ('catalog-' + ($tool.Name -replace '\W', '-'))
+            $installer = Join-Path $repo ($tool.Id.Substring($script:DotfilesRawBase.Length + 1))
+            $parameter = @((Get-Command $installer).Parameters.Keys | Where-Object { $_ -match '^(Claude|Codex|Config)Dir$' })[0]
+            $arguments = @{ $parameter = $target }
+            & $installer @arguments 6>$null | Out-Null
+            $placed = @(Get-ChildItem -LiteralPath $target -Recurse -File).Name
+            $tool.RemoteFiles | ForEach-Object { Split-Path -Leaf $_ } | Where-Object { $_ -notin $placed } | ForEach-Object { "$($tool.Name): $_" }
+        })
+        if ($missing) { Write-Host ($missing -join "`n") }
+        $missing.Count -eq 0
+    }
+
     Test-Case 'Antigravity installer preserves other hook groups and is idempotent' {
         $configDir = Join-Path $scratch 'agy config'
         $configPath = Join-Path $configDir 'hooks.json'
