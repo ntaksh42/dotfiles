@@ -80,9 +80,12 @@ function Approve-DotfilesCodexHooks {
             $_.matcher -ceq $registration.Matcher -and $_.timeoutSec -eq 10 -and -not $_.async -and
                 $_.command -cin @($registration.Checks | ForEach-Object { "$commandPrefix$_ $digest" })
         })
-        if ($hooks.Count -ne 3 -or @($hooks.command | Select-Object -Unique).Count -ne 3) {
+        # reply-check は Stop と UserPromptSubmit で同じコマンドになるので、イベントとの組で数える
+        $expected = @($registrations.Values | ForEach-Object { $_.Checks }).Count
+        $found = @($hooks | ForEach-Object { "$($_.eventName) $($_.command)" } | Select-Object -Unique)
+        if ($hooks.Count -ne $expected -or $found.Count -ne $expected) {
             $warnings = $discovered.data[0].warnings -join ' '
-            throw "Codex did not find all three expected dotfiles hooks. $warnings"
+            throw "Codex did not find all $expected expected dotfiles hooks. $warnings"
         }
 
         $updates = @{}

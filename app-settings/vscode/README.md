@@ -14,7 +14,7 @@ Visual Studio のショートカットに寄せた VSCode 設定一式。`.NET` 
 ## セットアップ
 
 `settings.json` と `keybindings.json` は `Install-DevTools` が配置します（既存ファイルが
-異なる場合は差分を表示して上書きを確認し、`.backup.<日時>` を残します）。配置後は VSCode を
+異なる場合は差分を表示し、`.backup.<日時>` を残して確認なしで上書きします）。配置後は VSCode を
 再起動してください。C# の拡張機能は `Install-DevTools` が `tools/Install-VSCodeExtensions.ps1` で入れます
 （一覧を変えると次回の `Install-DevTools` で入れ直し、一覧にない拡張機能は消しません）。
 そのほかの拡張機能は `extensions.txt` を見て `code --install-extension <ID>` で入れます。

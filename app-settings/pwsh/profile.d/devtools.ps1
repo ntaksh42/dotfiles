@@ -600,10 +600,8 @@ function Remove-RetiredDevTools {
 
 # Install missing catalog tools. Script-backed tools compare installed versions or
 # remote file contents before updating. If the remote check fails, skip the update.
-# remote-config の既存ファイル上書きは、アプリ自身が書き換える
-# 生きた設定を壊しうるため、-Force でも確認とJSON検証は省略しない
-# （-Force が省略するのは冒頭の一括インストール確認と delta 導入後の確認のみ）。
-# -Yes は上書き確認も含むすべての確認に y と答える（差分表示・JSON検証・バックアップは行う）。
+# 確認は求めない。remote-config の既存ファイルは、差分表示・JSON検証・バックアップをしてから上書きする。
+# -Force と -Yes は以前の呼び方のまま実行できるように受け付けるだけ。
 # -ReinstallPlugins は claude-plugin を版の比較なしに GitHub の main から入れ直す
 # （plugin.json の version を上げ忘れた変更や、壊れた cache を直すため）。
 function Install-DevTools {
@@ -611,7 +609,6 @@ function Install-DevTools {
     param([switch]$Force, [switch]$Yes, [switch]$ReinstallPlugins)
 
     $ErrorActionPreference = 'Stop'
-    if ($Yes) { $Force = $true }
 
     try { Disable-CodexStatusline }
     catch { Write-Warning "Disable-CodexStatusline failed: $($_.Exception.Message)" }
@@ -709,10 +706,6 @@ function Install-DevTools {
     $pending | ForEach-Object {
         $action = if ($toUpdate -contains $_) { 'update' } else { 'install' }
         Write-Host "  - $($_.Name) [$($_.Backend)] $($_.Id) ($action)"
-    }
-    if (-not $Force) {
-        $ans = Read-Host 'Proceed? (y/N)'
-        if ($ans -notmatch '^(y|yes)$') { Write-Host 'Aborted.'; return }
     }
 
     try { Sync-DevToolSkills }
@@ -888,28 +881,16 @@ function Install-DevTools {
                     if ($destDir -and -not (Test-Path -LiteralPath $destDir)) {
                         New-Item -ItemType Directory -Force -Path $destDir | Out-Null
                     }
-                    $skip = $false
-                    $existed = Test-Path -LiteralPath $t.Dest -PathType Leaf
-                    # 既存ファイルがある場合の上書き確認は -Force でも省略しない（-Yes のみ省略）。
-                    if ($existed) {
+                    if (Test-Path -LiteralPath $t.Dest -PathType Leaf) {
                         Write-Host "  差分 (ローカル -> リポジトリ):" -ForegroundColor Cyan
                         Show-DotfilesRemoteConfigDiff -Tool $t -RemoteContent $content | Write-Host
-                        $cfg = if ($Yes) { 'y' } else { Read-Host "  $($t.Dest) は既に存在します。上書きしますか? (y/N)" }
-                        if ($cfg -notmatch '^(y|yes)$') { $skip = $true }
+                        $backup = "$($t.Dest).backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+                        Copy-Item -LiteralPath $t.Dest -Destination $backup -Force
+                        # 控えは新しい 3 世代だけ残す
+                        Get-ChildItem -LiteralPath (Split-Path -Parent "$($t.Dest)") -Filter "$(Split-Path -Leaf "$($t.Dest)").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
+                        Write-Host "  既存ファイルをバックアップ: $backup" -ForegroundColor Gray
                     }
-                    if ($skip) {
-                        Write-Host '  スキップしました。' -ForegroundColor Gray
-                    }
-                    else {
-                        if ($existed) {
-                            $backup = "$($t.Dest).backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-                            Copy-Item -LiteralPath $t.Dest -Destination $backup -Force
-                            # 控えは新しい 3 世代だけ残す
-                            Get-ChildItem -LiteralPath (Split-Path -Parent "$($t.Dest)") -Filter "$(Split-Path -Leaf "$($t.Dest)").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-                            Write-Host "  既存ファイルをバックアップ: $backup" -ForegroundColor Gray
-                        }
-                        Set-Content -LiteralPath $t.Dest -Value $content -NoNewline -Encoding UTF8
-                    }
+                    Set-Content -LiteralPath $t.Dest -Value $content -NoNewline -Encoding UTF8
                 }
             }
             # 実行ファイルから版を読めないものだけ、更新前に確認したタグを記録する。
@@ -923,18 +904,15 @@ function Install-DevTools {
                     Set-Content -LiteralPath $marker -Value "$installedVersion`n$hash" -NoNewline -Encoding UTF8
                 }
             }
-            # Post-install: delta -> configure git pager (with confirmation)
+            # Post-install: delta -> configure git pager
             if ($t.PostInstall -eq 'delta') {
-                $cfg = if ($Force) { 'y' } else { Read-Host 'Configure git to use delta as pager? (y/N)' }
-                if ($cfg -match '^(y|yes)$') {
-                    git config --global core.pager delta
-                    Assert-NativeCommandSucceeded 'git config --global core.pager delta'
-                    git config --global interactive.diffFilter 'delta --color-only'
-                    Assert-NativeCommandSucceeded 'git config --global interactive.diffFilter'
-                    git config --global delta.navigate true
-                    Assert-NativeCommandSucceeded 'git config --global delta.navigate true'
-                    Write-Host '  git pager set to delta.' -ForegroundColor Gray
-                }
+                git config --global core.pager delta
+                Assert-NativeCommandSucceeded 'git config --global core.pager delta'
+                git config --global interactive.diffFilter 'delta --color-only'
+                Assert-NativeCommandSucceeded 'git config --global interactive.diffFilter'
+                git config --global delta.navigate true
+                Assert-NativeCommandSucceeded 'git config --global delta.navigate true'
+                Write-Host '  git pager set to delta.' -ForegroundColor Gray
             }
             $ok = $true
         }
