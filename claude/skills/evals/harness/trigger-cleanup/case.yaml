@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: harness-trigger-cleanup
+tags: [harness, should-trigger]
+execution:
+  prompt: >-
+    Claude Code の設定まわりに、廃止したツールの残りや古いバックアップ、認証が切れたままの MCP が溜まっている気がします。片付けたいので洗い出してください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness"'
+    min: 1
