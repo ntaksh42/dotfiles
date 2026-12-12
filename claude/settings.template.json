@@ -105,11 +105,6 @@
       "Edit(//**/appsettings.Production.json)"
     ]
   },
-  "statusLine": {
-    "type": "command",
-    "command": "npx -y ccstatusline@2.2.32",
-    "padding": 0
-  },
   "enabledPlugins": {
     "dotfiles@dotfiles-mods": true
   },
@@ -143,7 +138,13 @@
     "anthropic-skills:docx": "name-only",
     "anthropic-skills:pptx": "name-only",
     "anthropic-skills:xlsx": "name-only",
-    "anthropic-skills:pdf": "name-only"
+    "anthropic-skills:pdf": "name-only",
+    "anthropic-skills:docs": "name-only",
+    "anthropic-skills:chrome-browser": "name-only",
+    "orca-cli": "name-only",
+    "orca-computer-use": "name-only",
+    "build-verify-skill": "name-only",
+    "prevent-repeat-mistakes": "name-only"
   },
   "language": "Japanese",
   "alwaysThinkingEnabled": true

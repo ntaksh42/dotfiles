@@ -50,7 +50,6 @@ $script:DevTools = @(
     @{ Name = 'VSCode keybindings.json'; Backend = 'remote-config'; RepoPath = 'app-settings/vscode/keybindings.json'; Dest = (Join-Path $env:APPDATA 'Code\User\keybindings.json') }
     # C# 開発の拡張機能。一覧が変わると入れ直し、未導入のものだけ入れる（一覧にないものは消さない）。
     @{ Name = 'VSCode C# extensions'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-VSCodeExtensions.ps1"; Path = (Join-Path $env:APPDATA 'Code\User\.dotfiles-extensions'); RemoteInputs = @('app-settings/vscode/extensions.csharp.txt'); RequiredCommand = 'code' }
-    @{ Name = 'ccstatusline settings.json'; Backend = 'remote-config'; RepoPath = 'app-settings/ccstatusline/settings.json'; Dest = (Join-Path $env:USERPROFILE '.config\ccstatusline\settings.json') }
     # Orca は再起動か Shortcuts 画面の再読み込みで反映する。
     @{ Name = 'Orca keybindings.json'; Backend = 'remote-config'; RepoPath = 'app-settings/orca/keybindings.json'; Dest = (Join-Path $env:USERPROFILE '.orca\keybindings.json') }
     # Everything は終了時に Filters.csv を上書き保存するため、反映前に終了させておくこと。
@@ -72,7 +71,8 @@ $script:DevTools = @(
     @{ Name = 'Codex hooks'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-CodexHooks.ps1"; Path = (Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }) 'hooks\codex-check.mjs'); RemoteFiles = @('claude/hooks/codex-check.mjs', 'claude/hooks/reply-check.mjs', 'claude/hooks/verify-check.mjs', 'claude/hooks/japanese-check.mjs', 'claude/hooks/compact-reinject.mjs', 'claude/hooks/transcript.mjs', 'claude/skills/visual-explain/limits.json'); RequiredCommand = 'node'; Args = @{ TrustDotfilesHooks = $true } }
     @{ Name = 'Antigravity CLI hooks'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-AgyHooks.ps1"; Path = (Join-Path $env:USERPROFILE '.gemini\config\dotfiles-hooks\agy-check.mjs'); RemoteFiles = @('claude/hooks/agy-check.mjs', 'claude/hooks/reply-check.mjs', 'claude/hooks/verify-check.mjs', 'claude/hooks/japanese-check.mjs', 'claude/hooks/transcript.mjs'); RemoteInputs = @('claude/skills/visual-explain/limits.json'); RequiredCommand = 'agy' }
     @{ Name = 'MCP servers'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-McpServers.ps1"; Path = (Join-Path $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }) 'dotfiles-mcp\servers.json'); RemoteFiles = @('claude/mcp/servers.json', 'tools/update-mcp-toml.py'); RequiredCommand = 'uv' }
-    @{ Name = 'created-link hook'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-CreatedLinkHook.ps1"; Path = (Join-Path $env:USERPROFILE '.claude\hooks\created-link.mjs'); RemoteFiles = @('claude/hooks/created-link.mjs') }
+    @{ Name = 'quality hooks'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-QualityHooks.ps1"; Path = (Join-Path $env:USERPROFILE '.claude\hooks\syntax-check.mjs'); RemoteFiles = @('claude/hooks/syntax-check.mjs', 'claude/hooks/context-hint.mjs', 'claude/hooks/transcript.mjs'); RequiredCommand = 'node' }
+    @{ Name = 'created-link hook'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-CreatedLinkHook.ps1"; Path = (Join-Path $env:USERPROFILE '.claude\hooks\created-link.mjs'); RemoteFiles = @('claude/hooks/created-link.mjs'); RequiredCommand = 'node' }
     @{ Name = 'compact-reinject hook'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-CompactReinjectHook.ps1"; Path = (Join-Path $env:USERPROFILE '.claude\hooks\compact-reinject.mjs'); RemoteFiles = @('claude/hooks/compact-reinject.mjs') }
 )
 

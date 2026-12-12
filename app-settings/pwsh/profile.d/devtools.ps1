@@ -483,14 +483,18 @@ function Disable-CodexStatusline {
 }
 
 # 廃止した Windows-Operation-Cli の MCP 登録・本体・版マーカー・スキルと、agent-desktop の
-# npm パッケージ・スキルを外す（どちらも desktop-operation に置き換え）。無ければ何もしない。
+# npm パッケージ・スキルを外す（どちらも desktop-operation に置き換え）。使わなくなった ccstatusline の
+# statusLine 設定・レイアウト設定・npm パッケージも外す。無ければ何もしない。
 # 起動中は本体を消せないので Windows-Operation-Cli の本体だけ見送る。
 function Remove-RetiredDevTools {
     param(
         [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\windows-operation-cli'),
         [string]$MarkerPath = (Join-Path $env:LOCALAPPDATA 'dotfiles\devtools\Windows-Operation-Cli.version'),
         [string]$SkillDir = (Join-Path $env:USERPROFILE '.claude\skills\windows-operation-cli'),
-        [string]$AgentDesktopSkillDir = (Join-Path $env:USERPROFILE '.claude\skills\agent-desktop')
+        [string]$AgentDesktopSkillDir = (Join-Path $env:USERPROFILE '.claude\skills\agent-desktop'),
+        [string]$ClaudeSettingsPath = (Join-Path $env:USERPROFILE '.claude\settings.json'),
+        [string]$CcstatuslineConfigDir = (Join-Path $env:USERPROFILE '.config\ccstatusline'),
+        [string]$AdoPrStatusDir = (Join-Path $env:USERPROFILE '.claude\ado-pr-status')
     )
 
     $ErrorActionPreference = 'Stop'
@@ -526,11 +530,40 @@ function Remove-RetiredDevTools {
         Remove-Item -LiteralPath $AgentDesktopSkillDir -Recurse -Force
         Write-Host "agent-desktop のスキルを削除しました: $AgentDesktopSkillDir" -ForegroundColor Yellow
     }
+    # statusLine は ccstatusline を呼ぶものだけ外す（利用者が別のものに替えていれば残す）
+    $settings = $null
+    if (Test-Path -LiteralPath $ClaudeSettingsPath -PathType Leaf) {
+        # 壊れた JSON でも、残りの片付けは続ける
+        try { $settings = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($ClaudeSettingsPath)) -AsHashtable }
+        catch { Write-Warning "settings.json を読めないため statusLine の片付けを見送りました: $ClaudeSettingsPath" }
+        if ($settings -is [System.Collections.IDictionary] -and "$($settings.statusLine.command)" -match 'ccstatusline') {
+            Copy-Item -LiteralPath $ClaudeSettingsPath -Destination "$ClaudeSettingsPath.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
+            # 控えは新しい 3 世代だけ残す
+            Get-ChildItem -LiteralPath (Split-Path -Parent $ClaudeSettingsPath) -Filter "$(Split-Path -Leaf $ClaudeSettingsPath).backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
+            $settings.Remove('statusLine')
+            [IO.File]::WriteAllText($ClaudeSettingsPath, (ConvertTo-Json -InputObject $settings -Depth 100), [Text.UTF8Encoding]::new($false))
+            Write-Host "ccstatusline の statusLine を外しました: $ClaudeSettingsPath" -ForegroundColor Yellow
+        }
+    }
+    if (Test-Path -LiteralPath $AdoPrStatusDir) {
+        Remove-Item -LiteralPath $AdoPrStatusDir -Recurse -Force
+        Write-Host "statusline の PR 表示の一時ファイルを削除しました: $AdoPrStatusDir" -ForegroundColor Yellow
+    }
+    if (Test-Path -LiteralPath $CcstatuslineConfigDir) {
+        Remove-Item -LiteralPath $CcstatuslineConfigDir -Recurse -Force
+        Write-Host "ccstatusline の設定を削除しました: $CcstatuslineConfigDir" -ForegroundColor Yellow
+    }
+    if ((Test-Cmd ccstatusline) -and (Test-Cmd npm)) {
+        npm uninstall -g ccstatusline
+        Assert-NativeCommandSucceeded 'npm uninstall -g ccstatusline'
+        $script:_cmdCache.Remove('ccstatusline')
+        Write-Host 'ccstatusline をアンインストールしました。' -ForegroundColor Yellow
+    }
 }
 
 # Install missing catalog tools. Script-backed tools compare installed versions or
 # remote file contents before updating. If the remote check fails, skip the update.
-# remote-config の既存ファイル上書きは、ccstatusline のようにアプリ自身が書き換える
+# remote-config の既存ファイル上書きは、アプリ自身が書き換える
 # 生きた設定を壊しうるため、-Force でも確認とJSON検証は省略しない
 # （-Force が省略するのは冒頭の一括インストール確認と delta 導入後の確認のみ）。
 # -Yes は上書き確認も含むすべての確認に y と答える（差分表示・JSON検証・バックアップは行う）。
