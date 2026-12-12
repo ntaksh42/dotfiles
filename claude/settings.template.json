@@ -105,11 +105,6 @@
       "Edit(//**/appsettings.Production.json)"
     ]
   },
-  "statusLine": {
-    "type": "command",
-    "command": "npx -y ccstatusline@2.2.32",
-    "padding": 0
-  },
   "enabledPlugins": {
     "dotfiles@dotfiles-mods": true
   },

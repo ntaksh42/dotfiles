@@ -67,24 +67,7 @@ notepad ~/.gitconfig.local
 `delta` が未導入の場合は `Install-DevTools` で導入できます。設定後は
 `git config --global --list` で読み込み結果を確認してください。
 
-## ステータスライン設定
-
-`claude/settings.template.json` の `statusLine` は `npx -y ccstatusline@2.2.32`
-を呼び出します（npm 上の新版を無検証で実行しないよう版を固定しています。更新するときはこの版を書き換えます）。
-ccstatusline はレイアウト設定を
-`~/.config/ccstatusline/settings.json` から読み込みます。この設定は
-`app-settings/ccstatusline/settings.json` を管理元として `Install-DevTools`
-（remote-config バックエンド）が配置・更新します。
-
-```powershell
-Install-DevTools
-```
-
-ccstatusline はTUI上での編集で設定ファイル自身を書き換えるため、
-`Install-DevTools` は配置済みの設定と管理元の内容が異なる場合、差分を表示した
-上で上書き可否を確認します（手元での編集を誤って消さないよう、この確認は
-`-Force` を付けても省略されません）。上書き確認も含めてすべての確認に「はい」と
-答える場合は `Install-DevTools -Yes` を使います（差分表示とバックアップは行われます）。
+## スキルの共有
 
 スキルの実体は `~/.agents/skills/` に置き、Claude Code と Codex で共有します。
 `Install-DevTools` は既存の Claude スキルをそこへ移し、`~/.claude/skills` から
@@ -100,9 +83,6 @@ ccstatusline はTUI上での編集で設定ファイル自身を書き換える�
 pwsh -NoProfile -File tools/Sync-DevToolSkills.ps1
 ```
 
-配置後は Claude Code を再起動すると、モデル・コンテキスト使用率・git ブランチ・
-セッション使用量などの構成が反映されます。
-
 ## Claude Code Mods
 
 `Install-DevTools` は `claude/mods/dotfiles` plugin を導入します。plugin には Mod（`auto-session-title`、`ado-link-bar`、`toast-notify`）だけを入れます。スキルは `claude/skills/` から `~/.claude/skills/` へ、hook は `claude/hooks/` から `~/.claude/hooks/` へ置き、settings.json に登録します（どちらも `Install-DevTools` が行います）。
@@ -116,8 +96,7 @@ git やクローンは使わないため、Mod の変更は `main` に push し�
 - `ado-link-bar`: 表示中の Work Item のタイトル・状態を5分ごとに再取得します。取得失敗時は前回の表示を保ち、1分後に再試行します。
 
 組織の管理設定（`allowManagedModsOnly` など）で Mod が拒否される環境では、settings hook などの代替が働きます。
-トースト通知とセッション名は settings hook（`claude/hooks/lite-hook.mjs`）、PR 表示は ccstatusline の
-`statusline/pr-line.mjs` です。代替では停滞検知、
+トースト通知とセッション名は settings hook（`claude/hooks/lite-hook.mjs`）です。代替では停滞検知、
 モデルによるセッション名の要約、リンクバー（ado-link-bar）は使えません。Node 22.18 以上が必要です。
 
 ## Codex ステータスライン

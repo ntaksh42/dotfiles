@@ -50,7 +50,6 @@ $script:DevTools = @(
     @{ Name = 'VSCode keybindings.json'; Backend = 'remote-config'; RepoPath = 'app-settings/vscode/keybindings.json'; Dest = (Join-Path $env:APPDATA 'Code\User\keybindings.json') }
     # C# 開発の拡張機能。一覧が変わると入れ直し、未導入のものだけ入れる（一覧にないものは消さない）。
     @{ Name = 'VSCode C# extensions'; Backend = 'script'; Id = "$script:DotfilesRawBase/tools/Install-VSCodeExtensions.ps1"; Path = (Join-Path $env:APPDATA 'Code\User\.dotfiles-extensions'); RemoteInputs = @('app-settings/vscode/extensions.csharp.txt'); RequiredCommand = 'code' }
-    @{ Name = 'ccstatusline settings.json'; Backend = 'remote-config'; RepoPath = 'app-settings/ccstatusline/settings.json'; Dest = (Join-Path $env:USERPROFILE '.config\ccstatusline\settings.json') }
     # Orca は再起動か Shortcuts 画面の再読み込みで反映する。
     @{ Name = 'Orca keybindings.json'; Backend = 'remote-config'; RepoPath = 'app-settings/orca/keybindings.json'; Dest = (Join-Path $env:USERPROFILE '.orca\keybindings.json') }
     # Everything は終了時に Filters.csv を上書き保存するため、反映前に終了させておくこと。

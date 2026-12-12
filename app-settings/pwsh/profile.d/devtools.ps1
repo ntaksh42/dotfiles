@@ -483,14 +483,17 @@ function Disable-CodexStatusline {
 }
 
 # 廃止した Windows-Operation-Cli の MCP 登録・本体・版マーカー・スキルと、agent-desktop の
-# npm パッケージ・スキルを外す（どちらも desktop-operation に置き換え）。無ければ何もしない。
+# npm パッケージ・スキルを外す（どちらも desktop-operation に置き換え）。使わなくなった ccstatusline の
+# statusLine 設定・レイアウト設定・npm パッケージも外す。無ければ何もしない。
 # 起動中は本体を消せないので Windows-Operation-Cli の本体だけ見送る。
 function Remove-RetiredDevTools {
     param(
         [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\windows-operation-cli'),
         [string]$MarkerPath = (Join-Path $env:LOCALAPPDATA 'dotfiles\devtools\Windows-Operation-Cli.version'),
         [string]$SkillDir = (Join-Path $env:USERPROFILE '.claude\skills\windows-operation-cli'),
-        [string]$AgentDesktopSkillDir = (Join-Path $env:USERPROFILE '.claude\skills\agent-desktop')
+        [string]$AgentDesktopSkillDir = (Join-Path $env:USERPROFILE '.claude\skills\agent-desktop'),
+        [string]$ClaudeSettingsPath = (Join-Path $env:USERPROFILE '.claude\settings.json'),
+        [string]$CcstatuslineConfigDir = (Join-Path $env:USERPROFILE '.config\ccstatusline')
     )
 
     $ErrorActionPreference = 'Stop'
@@ -525,6 +528,29 @@ function Remove-RetiredDevTools {
     if (Test-Path -LiteralPath $AgentDesktopSkillDir) {
         Remove-Item -LiteralPath $AgentDesktopSkillDir -Recurse -Force
         Write-Host "agent-desktop のスキルを削除しました: $AgentDesktopSkillDir" -ForegroundColor Yellow
+    }
+    # statusLine は ccstatusline を呼ぶものだけ外す（利用者が別のものに替えていれば残す）
+    if (Test-Path -LiteralPath $ClaudeSettingsPath -PathType Leaf) {
+        $text = [IO.File]::ReadAllText($ClaudeSettingsPath)
+        $settings = ConvertFrom-Json -InputObject $text -AsHashtable
+        if ($settings -is [System.Collections.IDictionary] -and "$($settings.statusLine.command)" -match 'ccstatusline') {
+            Copy-Item -LiteralPath $ClaudeSettingsPath -Destination "$ClaudeSettingsPath.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
+            # 控えは新しい 3 世代だけ残す
+            Get-ChildItem -LiteralPath (Split-Path -Parent $ClaudeSettingsPath) -Filter "$(Split-Path -Leaf $ClaudeSettingsPath).backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
+            $settings.Remove('statusLine')
+            [IO.File]::WriteAllText($ClaudeSettingsPath, (ConvertTo-Json -InputObject $settings -Depth 100), [Text.UTF8Encoding]::new($false))
+            Write-Host "ccstatusline の statusLine を外しました: $ClaudeSettingsPath" -ForegroundColor Yellow
+        }
+    }
+    if (Test-Path -LiteralPath $CcstatuslineConfigDir) {
+        Remove-Item -LiteralPath $CcstatuslineConfigDir -Recurse -Force
+        Write-Host "ccstatusline の設定を削除しました: $CcstatuslineConfigDir" -ForegroundColor Yellow
+    }
+    if ((Test-Cmd ccstatusline) -and (Test-Cmd npm)) {
+        npm uninstall -g ccstatusline
+        Assert-NativeCommandSucceeded 'npm uninstall -g ccstatusline'
+        $script:_cmdCache.Remove('ccstatusline')
+        Write-Host 'ccstatusline をアンインストールしました。' -ForegroundColor Yellow
     }
 }
 
