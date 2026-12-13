@@ -142,9 +142,7 @@
     "anthropic-skills:docs": "name-only",
     "anthropic-skills:chrome-browser": "name-only",
     "orca-cli": "name-only",
-    "orca-computer-use": "name-only",
-    "build-verify-skill": "name-only",
-    "prevent-repeat-mistakes": "name-only"
+    "orca-computer-use": "name-only"
   },
   "language": "Japanese",
   "alwaysThinkingEnabled": true
