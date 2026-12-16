@@ -1,18 +1,18 @@
 ---
 name: harness
-description: Claude Code と Codex CLI のハーネス環境（指示ファイル、skills、subagents、hooks、MCP、plugins、feature flags）を公式の診断コマンドで点検し、両者のずれと不具合を一覧にして、公式の手段で直す。「ハーネスを点検して」「Claude と Codex の設定を揃えて」「スキルが Codex に無い」「hooks が効かない」「設定が壊れていないか見て」「使っていないスキルを整理したい」「残骸を片付けたい」「古い設定を掃除して」と言われたとき、/harness で使う。エージェントの設計そのものの相談には使わない。
-argument-hint: "[check|fix|cleanup] [対象: instructions|skills|agents|hooks|mcp|plugins]"
+description: Claude Code と Codex CLI のハーネス環境（指示ファイル、skills、subagents、hooks、MCP、plugins、feature flags）を公式の診断コマンドで点検し、両者のずれと不具合を一覧にして、公式の手段で直す。「ハーネスを点検して」「Claude と Codex の設定を揃えて」「スキルが Codex に無い」「hooks が効かない」「設定が壊れていないか見て」「使っていないスキルを整理したい」「残骸を片付けたい」「古い設定を掃除して」「古い指示や矛盾する指示を監査して」「prompt-audit を実行して」と言われたとき、/harness で使う。エージェントの設計そのものの相談には使わない。
+argument-hint: "[check|fix|cleanup|audit] [対象: instructions|skills|agents|hooks|mcp|plugins、audit ではパス]"
 ---
 
 # harness
 
 自前の診断ロジックは持たず、Claude Code と Codex の公式コマンドの結果を突き合わせる。直すときも公式の手段を使い、正本（dotfiles リポジトリ）を先に直す。
 
-引数が無ければ `check`（読み取りのみ）として動く。`fix` は check の結果をユーザーが確認してから行う。`cleanup` は、廃止したツール・古い控え・使っていないスキルや MCP・正本にない hook などの残骸を集めて片付ける。手順は `references/cleanup.md` にあり、0 の準備のあとにそれだけを行う。
+引数が無ければ `check`（読み取りのみ）として動く。`fix` は check の結果をユーザーが確認してから行う。`cleanup` は、廃止したツール・古い控え・使っていないスキルや MCP・正本にない hook などの残骸を集めて片付ける。手順は `references/cleanup.md` にあり、0 の準備のあとにそれだけを行う。`audit` は、公式の `/doctor prompt-audit` で指示ファイルとスキルの古い指示や矛盾を探す。手順は `references/prompt-audit.md` にあり、同じく 0 のあとにそれだけを行う。
 
 ## 0. 準備
 
-- dotfiles リポジトリの場所は `claude plugin marketplace list` の `dotfiles-mods` の Source（Folder）から取る。以下 `<dotfiles>` と書く。登録が無いとき（会社の PC など）はユーザーにパスを聞き、分からなければ正本との比較を省く
+- dotfiles リポジトリの手元のクローンを `<dotfiles>` と書く。作業ディレクトリがそのリポジトリならそこを使い、違えばユーザーにパスを聞く。分からなければ `claude plugin marketplace list` の `dotfiles-mods` の Source（Folder）を比較にだけ使う。そこは GitHub の main を展開したフォルダで、`Install-DevTools` が入れ替えると変更が消えるので、書き換えない。どちらも無ければ正本との比較を省く
 - `<dotfiles>/claude/harness-intentional.md` があれば読む。ここに載っている差分は意図的なものなので報告しない
 - 組織の管理設定（Team / Enterprise プラン）を確かめる。読めるものだけ読み、無ければ「管理設定なし」として進める
 
@@ -38,7 +38,7 @@ argument-hint: "[check|fix|cleanup] [対象: instructions|skills|agents|hooks|mc
 |---|---|---|---|
 | 指示ファイル | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md`（`CODEX_HOME` 設定時はその配下） | 共通: `<dotfiles>/claude/CLAUDE.global.md`。`tools/Install-AgentInstructions.ps1` で両方へ配置 |
 | skills | `~/.claude/skills/` | `~/.agents/skills/`、`~/.codex/skills/`、plugin 内 `skills/` | `<dotfiles>/claude/skills/` |
-| subagents | `~/.claude/agents/*.md` | `~/.codex/agents/*.toml` | 無し |
+| subagents | `~/.claude/agents/*.md` | `~/.codex/agents/*.toml` | `<dotfiles>/claude/mods/dotfiles/agents/` |
 | hooks | `~/.claude/settings.json` の `hooks` | `~/.codex/hooks.json`、`config.toml` の `[hooks]` | `<dotfiles>/claude/hooks/`（`tools/Install-*Hook*.ps1` が settings.json へ登録） |
 | settings | `~/.claude/settings.json` | `~/.codex/config.toml` | `<dotfiles>/claude/settings.template.json`（`{{MARKETPLACE_DIR}}` は比較から外す） |
 
@@ -57,12 +57,14 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 ## 2. セッション内でしか動かない公式コマンドを案内する
 
-次は組み込みコマンドでスキルからは実行できない。ユーザーに実行を頼み、結果を貼ってもらうか、要点を聞く。
+次は対話セッションで使う組み込みコマンドである。ユーザーに実行を頼み、結果を貼ってもらうか、要点を聞く。
 
-- Claude Code: `/doctor`（修正つき点検）、`/doctor prompt-audit`（古い指示・矛盾する指示）、`/status`（壊れた skill・agent・command・output style のファイル、キーバインドのエラー、どのツールにも一致しない hook matcher）
+- Claude Code: `/doctor`（修正つき点検）、`/status`（壊れた skill・agent・command・output style のファイル、キーバインドのエラー、どのツールにも一致しない hook matcher）
 - Codex: `/status`、`/debug-config`（実効設定と出どころ）
 
 `check` の時点では依頼だけ添え、結果を待たずに 3 へ進んでよい。
+
+`/doctor prompt-audit` は `claude -p` で実行できる。時間と料金がかかるので `check` では実行せず、モデルを替えた後や指示を大きく変えた後なら、報告の最後に `/harness audit` を勧める。
 
 ## 3. 突き合わせて報告する
 
@@ -81,7 +83,7 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 ## 4. 直す（fix、ユーザーの承認後）
 
-直す場所は正本を優先する。`~/.claude/settings.json` は `<dotfiles>/claude/install.ps1` が生成する。両エージェントのグローバル指示は `<dotfiles>/claude/CLAUDE.global.md` を直し、`tools/Install-AgentInstructions.ps1` で再配置する。git 管理外のファイル（`~/.codex/*` など）を書き換える前は、一時フォルダへ控えを取る。
+直す場所は正本を優先する。`~/.claude/settings.json` は `<dotfiles>/claude/install.ps1` がテンプレートをマージして作る（テンプレートにあるキーは上書きし、無いキーは残す）。両エージェントのグローバル指示は `<dotfiles>/claude/CLAUDE.global.md` を直し、`tools/Install-AgentInstructions.ps1` で再配置する。git 管理外のファイル（`~/.codex/*` など）を書き換える前は、一時フォルダへ控えを取る。
 
 | 直すもの | 使う公式手段 |
 |---|---|

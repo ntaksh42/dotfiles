@@ -15,7 +15,7 @@ claude/              Claude Code 設定の管理元
   CLAUDE.global.md   共通ルールの管理元（~/.claude/CLAUDE.md と ~/.codex/AGENTS.md へ配置、既存はバックアップ）
   mods/              Claude Code プラグイン。リポジトリ直下の .claude-plugin/marketplace.json で
                      dotfiles-mods マーケットプレイスとして公開し、settings で有効化する
-    dotfiles/        自作の Mod だけをまとめた plugin
+    dotfiles/        自作の Mod と subagent（agents/reviewer.md）をまとめた plugin
   skills/            自作スキルの管理元（~/.claude/skills へ置く）
   hooks/             自作 hook の管理元（~/.claude/hooks へ置き、settings.json に登録する）
 app-settings/        アプリ設定ファイルのバックアップ・管理
@@ -35,7 +35,7 @@ tools/               汎用PowerShellユーティリティ
 ### settings.template.json
 
 - プレースホルダ: `{{MARKETPLACE_DIR}}` → `%LOCALAPPDATA%\dotfiles\marketplaces\dotfiles-mods`（dotfiles-mods マーケットプレイスの登録先。`Install-DevTools` が GitHub の main の ZIP をここへ展開する）
-- `claude/install.ps1` はプレースホルダを実際のパスに置換して `~/.claude/settings.json` を生成する
+- `claude/install.ps1` はプレースホルダを実際のパスに置換して `~/.claude/settings.json` へマージする（テンプレートにあるキーは上書きし、無いキーは残す）
 - `Install-DevTools` の `claude settings` は `outputStyle`、`skillListingBudgetFraction`、`skillOverrides`、`autoMode.environment` を既存の設定にマージする。単体で差分を見るには `pwsh -NoProfile -File tools/Install-ClaudeSettings.ps1 -Check` を使う
 
 ## コマンド
@@ -59,7 +59,7 @@ claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag sho
 ```
 
 - hook のインストーラ（`tools/Install-*Hook*.ps1`）は既存の hooks を残し、自分の登録だけを置き換える。hook が import する `claude/hooks/transcript.mjs` も同じフォルダへ置く
-- Codex の hook（`tools/Install-CodexHooks.ps1`）は、登録や中身を変えるたびに Codex の `/hooks` で承認し直す
+- Codex の hook（`tools/Install-CodexHooks.ps1`）は、`Install-DevTools` が `-TrustDotfilesHooks` で自動承認する。スイッチなしで単体実行したときだけ、Codex の `/hooks` で承認し直す
 - `tools/Install-McpServers.ps1` は uv が要る。`-Check` で差分だけ見られる
 - `Set-WindowsSettings` の HKLM 項目は管理者権限が要る。`-Check` で差分だけ見られる
 
@@ -75,6 +75,6 @@ claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag sho
 
 ## モデルの使い分け
 
-- **機械的な変更は Sonnet サブエージェントに移譲する。** 判断をほぼ伴わない定型作業（一括リネーム、フォーマット適用、import 整理、定型ファイルの雛形生成、明確な手順が確定済みの修正など）は、`Task`/`Agent` ツールで model=sonnet のサブエージェントに委譲してコストと時間を抑える。
+- **多数のファイルにわたり、切り離せる定型作業は Sonnet サブエージェントに移譲する。** 一括リネーム、フォーマット適用、import 整理など、判断をほぼ伴わず手順が確定した作業は、`Agent` ツールで model=sonnet のサブエージェントに委譲する。数回のツール呼び出しで済む変更はメインで行う。
 - 設計判断・トレードオフの検討・あいまいな要件の解釈・レビューが必要な変更は移譲せず、メインで対応する。
 - 移譲する際は、対象ファイル・期待結果・完了条件を明示し、結果を受け取ったら差分を確認する。

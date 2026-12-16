@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: harness-trigger-prompt-audit
+tags: [harness, should-trigger]
+execution:
+  prompt: >-
+    モデルを新しくしたので、CLAUDE.md と自作スキルに残っている古い指示や、互いに矛盾する指示を監査してください。
+  allowed_tools: [Read, Grep, Glob, Skill]
+  disallowed_tools: [Bash, PowerShell]
+graders:
+  - name: skill-called
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?harness"'
+    min: 1

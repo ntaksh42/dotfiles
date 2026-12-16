@@ -50,7 +50,7 @@ visual-explain のシートで、外す候補を値ごとの表にして見せ�
 
 - 実際に読まれる user 設定は、`CLAUDE_CONFIG_DIR` があればその下の `settings.json`、無ければ `~/.claude/settings.json`。両方あるなら両方に入れる
 - 既存の `skillOverrides` に追加する形でマージする。ファイル全体を書き直さず、元の改行コード（CRLF か LF）を保つ。書き換える前に控えを取る
-- 恒久化するため、正本の `<dotfiles>/claude/settings.template.json` にも同じ内容を入れる（`install.ps1` がテンプレートで settings.json を上書きするため）
+- 恒久化するため、正本の `<dotfiles>/claude/settings.template.json` にも同じ内容を入れる（`install.ps1` はテンプレートにあるキーを settings.json へ上書きするため）
 
 ## 5. 確かめる
 
