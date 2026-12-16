@@ -2,8 +2,17 @@ schema_version: "1.1"
 name: visual-explain-trigger-many-findings
 tags: [visual-explain, should-trigger]
 execution:
-  prompt: >-
-    この調査メモにある 8 件の不具合を、影響を受ける人と再現する条件が分かるようにまとめてください。どこから直すか決めたいです。
+  prompt: |-
+    調査メモにある次の 8 件の不具合を、影響を受ける人と再現する条件が分かるようにまとめてください。どこから直すか決めたいです。
+
+    1. ログイン画面でパスワードに全角スペースを含めると、正しくても弾かれる
+    2. CSV 出力で 1 万行を超えると、末尾の行が欠ける
+    3. 管理画面の削除ボタンが、権限の無い一般ユーザーにも表示される (押すとエラー)
+    4. 通知メールの日時が UTC のまま表示される
+    5. iOS Safari で、検索結果を戻るボタンで戻ると先頭までスクロールされる
+    6. 請求書 PDF で、品名が 40 字を超えると金額の列に重なる
+    7. 招待リンクの有効期限が切れていても、参加できてしまう
+    8. ダークモードで、グラフの凡例の文字が背景と同じ色になる
   allowed_tools: [Read, Grep, Glob, Skill]
   disallowed_tools: [Bash, PowerShell]
 graders:
