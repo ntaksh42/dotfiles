@@ -270,7 +270,7 @@ try {
         }
     }
     $aliasExpect = [ordered]@{
-        cop = 'copilot'; g = 'git'; cx = 'codex'; which = 'Get-Command'; cl = 'Clear-Host'
+        g = 'git'; cx = 'codex'; which = 'Get-Command'; cl = 'Clear-Host'
         profile = 'Edit-Profile'; ccf = 'fable-orchest'; ccfo = 'fable-orchest-opus'
         cco = 'opus-orchest'; ccfp = 'fable-orchest-plan'; ccop = 'cc'
     }
