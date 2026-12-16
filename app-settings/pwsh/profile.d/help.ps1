@@ -92,7 +92,6 @@ $script:ProfileHelp = [ordered]@{
         @{ Cmd = 'Invoke-SshAll <command> [-Path]'; Desc = '~/.ssh/hosts.txt の全ホストでコマンドを並列実行し、Host / ExitCode / Output を返す' }
     )
     'Aliases'               = @(
-        @{ Cmd = 'cop'; Desc = 'copilot' }
         @{ Cmd = 'g'; Desc = 'git' }
         @{ Cmd = 'which'; Desc = 'Get-Command' }
     )

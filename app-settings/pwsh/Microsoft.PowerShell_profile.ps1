@@ -57,7 +57,6 @@ function Get-InitCache {
 # ---------------------------------------------------------------------------
 # Let the profile's gl and bat functions take precedence over built-in aliases.
 Remove-Item Alias:gl, Alias:cat -Force -ErrorAction Ignore
-Set-Alias cop   copilot
 Set-Alias g     git
 Set-Alias cx     codex
 Set-Alias which Get-Command
