@@ -1,14 +1,14 @@
 ---
 name: harness
-description: Claude Code と Codex CLI のハーネス環境（指示ファイル、skills、subagents、hooks、MCP、plugins、feature flags）を公式の診断コマンドで点検し、両者のずれと不具合を一覧にして、公式の手段で直す。「ハーネスを点検して」「Claude と Codex の設定を揃えて」「スキルが Codex に無い」「hooks が効かない」「設定が壊れていないか見て」「使っていないスキルを整理したい」「残骸を片付けたい」「古い設定を掃除して」「古い指示や矛盾する指示を監査して」「prompt-audit を実行して」と言われたとき、/harness で使う。エージェントの設計そのものの相談には使わない。
-argument-hint: "[check|fix|cleanup|audit] [対象: instructions|skills|agents|hooks|mcp|plugins、audit ではパス]"
+description: Claude Code と Codex CLI のハーネス環境（指示ファイル、skills、subagents、hooks、MCP、plugins、feature flags）を公式の診断コマンドで点検し、両者のずれと不具合を一覧にして、公式の手段で直す。「ハーネスを点検して」「Claude と Codex の設定を揃えて」「スキルが Codex に無い」「hooks が効かない」「設定が壊れていないか見て」「使っていないスキルを整理したい」「残骸を片付けたい」「古い設定を掃除して」「古い指示や矛盾する指示を監査して」「prompt-audit を実行して」「公式のベストプラクティスと照らし合わせて」と言われたとき、/harness で使う。エージェントの設計そのものの相談には使わない。
+argument-hint: "[check|fix|cleanup|audit|practices] [対象: instructions|skills|agents|hooks|mcp|plugins、audit ではパス]"
 ---
 
 # harness
 
 自前の診断ロジックは持たず、Claude Code と Codex の公式コマンドの結果を突き合わせる。直すときも公式の手段を使い、正本（dotfiles リポジトリ）を先に直す。
 
-引数が無ければ `check`（読み取りのみ）として動く。`fix` は check の結果をユーザーが確認してから行う。`cleanup` は、廃止したツール・古い控え・使っていないスキルや MCP・正本にない hook などの残骸を集めて片付ける。手順は `references/cleanup.md` にあり、0 の準備のあとにそれだけを行う。`audit` は、公式の `/doctor prompt-audit` で指示ファイルとスキルの古い指示や矛盾を探す。手順は `references/prompt-audit.md` にあり、同じく 0 のあとにそれだけを行う。
+引数が無ければ `check`（読み取りのみ）として動く。`fix` は check の結果をユーザーが確認してから行う。`cleanup` は、廃止したツール・古い控え・使っていないスキルや MCP・正本にない hook などの残骸を集めて片付ける。手順は `references/cleanup.md` にあり、0 の準備のあとにそれだけを行う。`audit` は、公式の `/doctor prompt-audit` で指示ファイルとスキルの古い指示や矛盾を探す。手順は `references/prompt-audit.md` にあり、同じく 0 のあとにそれだけを行う。`practices` は、Claude Code の公式記事の推奨とこの環境を項目ごとに比べ、差を報告する。手順は `references/best-practices.md` にあり、同じく 0 のあとにそれだけを行う。
 
 ## 0. 準備
 

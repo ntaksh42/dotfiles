@@ -77,7 +77,7 @@ export function violations(message) {
 }
 
 const ranGeneratorCall = b =>
-  /^(Bash|PowerShell)$/.test(String(b?.name)) && String(b.input?.command ?? '').includes('new-sheet.py')
+  /^(Bash|PowerShell)$/.test(String(b?.name)) && /\bnew-(?:sheet|video)\.py\b/.test(String(b.input?.command ?? ''))
 
 const wroteSheetCall = b =>
   (b?.name === 'Write' && /\.html?$/i.test(String(b.input?.file_path ?? ''))) || ranGeneratorCall(b)

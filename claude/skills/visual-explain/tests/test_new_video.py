@@ -69,9 +69,24 @@ class CompositionTest(unittest.TestCase):
         self.assertIn(f'{{width:{width * .55:.0f},', page)
 
     def test_player_seeks_to_hash_time(self):
-        page = nv.player(nv.composition(*nv.parse(SEQ)))
+        comp = nv.composition(*nv.parse(SEQ))
+        page = nv.player(comp)
+        self.assertIn('cdn.jsdelivr.net/npm/gsap', comp)
+        self.assertNotIn('cdn.jsdelivr.net/npm/gsap', page)
         self.assertIn('id="root"', page)
         self.assertIn(r'/[#&]t=([\d.]+)/', page)
+        self.assertIn('var(--foreground', page)
+        self.assertIn('前の場面', page)
+        self.assertIn('ArrowRight', page)
+        self.assertIn('#video-check', page)
+
+    def test_video_issues_formats_warnings(self):
+        raw = b'<pre id="video-check">[{"scene": 2, "head": "\xe5\x86\x8d\xe8\xa9\xa6\xe8\xa1\x8c", "text": "\xe9\x95\xb7\xe3\x81\x84\xe3\x83\xa9\xe3\x83\x99\xe3\x83\xab", "over": 28}]</pre>'
+        warns = nv.video_issues(raw)
+        self.assertEqual(warns, ['描画: 場面 2「再試行」の「長いラベル」が 28px はみ出す/重なる'])
+        self.assertEqual(nv.video_issues(b'<pre id="video-check">[]</pre>'), [])
+        for broken in (b'<p>no check</p>', b'<pre id="video-check">[{</pre>'):
+            self.assertIn('描画検査を省いた', nv.video_issues(broken)[0])
 
 
 if __name__ == '__main__':

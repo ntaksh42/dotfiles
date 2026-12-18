@@ -83,10 +83,14 @@ test('HTML のシートを書いたターンは、skill を呼び直さなくて
   assert.equal(decide({ last_assistant_message: long }, transcript), undefined)
 })
 
-test('生成器 (new-sheet.py) でシートを作ったターンは通す', () => {
-  const run = JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'python "x/scripts/new-sheet.py" - --name a' } }] } })
-  const transcript = [user('調べて'), run].join('\n')
-  assert.equal(decide({ last_assistant_message: long }, transcript), undefined)
+test('生成器 (new-sheet.py / new-video.py) で作ったターンは通す', () => {
+  for (const script of ['new-sheet.py', 'new-video.py']) {
+    const run = JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Bash', input: { command: `python "x/scripts/${script}" - --name a` } }] } })
+    const transcript = [user('調べて'), run].join('\n')
+    assert.equal(decide({ last_assistant_message: long }, transcript), undefined)
+    const blocked = decide({ last_assistant_message: '- 1\n- 2\n- 3\n- 4\n- 5\n- 6' }, transcript)
+    assert.equal(blocked.decision, 'block')
+  }
 })
 
 test('前のターンで呼んだだけなら止める', () => {
