@@ -136,6 +136,74 @@ def sequence(i, s, t, e):
     return f'<div class="seq" style="height:{height}px">{"".join(parts)}</div>', anim
 
 
+GSAP_CDN = '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>'
+
+# HTML 再生ページ用の軽量タイムライン (CDN 不要でオフラインでも動く)。HyperFrames (--mp4) は実物の GSAP を使う
+LOCAL_TIMELINE_JS = '''<script>
+window.gsap = {
+  timeline: function () {
+    var tweens = [], lastTo = new Map();
+    var EASES = {
+      'none': function (p) { return p; },
+      'power1.out': function (p) { return 1 - (1 - p) * (1 - p); },
+      'power1.inOut': function (p) { return p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; }
+    };
+    function parseSel(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+    function add(sel, fromVars, toVars, start) {
+      var els = parseSel(sel), dur = Number(toVars.duration || 0), stagger = Number(toVars.stagger || 0);
+      var ease = toVars.ease || 'power1.out';  // GSAP の既定と同じ
+      if (!EASES[ease]) throw new Error('未対応の ease: ' + ease);
+      els.forEach(function (el, idx) {
+        var props = {};
+        Object.keys(toVars).forEach(function (k) {
+          if (k === 'duration' || k === 'stagger' || k === 'ease') return;
+          var key = k, to = Number(toVars[k]);
+          var prev = lastTo.get(el);
+          var from = fromVars && k in fromVars ? Number(fromVars[k])
+            : (prev && k in prev ? prev[k] : (k === 'opacity' || k === 'scale' ? 1 : 0));
+          props[key] = [from, to];
+          if (!prev) { prev = {}; lastTo.set(el, prev); }
+          prev[key] = to;
+        });
+        tweens.push({ el: el, props: props, start: start + stagger * idx, dur: dur, ease: ease });
+      });
+    }
+    return {
+      fromTo: function (sel, f, t, at) { add(sel, f, t, Number(at || 0)); return this; },
+      to: function (sel, t, at) { add(sel, null, t, Number(at || 0)); return this; },
+      seek: function (time) {
+        var state = new Map();
+        tweens.forEach(function (tw) {
+          var s = state.get(tw.el);
+          if (!s) { s = {}; state.set(tw.el, s); }
+          Object.keys(tw.props).forEach(function (k) {
+            var pair = tw.props[k];
+            if (time < tw.start) {
+              if (!(k in s)) s[k] = pair[0];
+            } else {
+              var p = tw.dur > 0 ? Math.min(1, (time - tw.start) / tw.dur) : 1;
+              var ep = EASES[tw.ease](p);
+              s[k] = pair[0] + (pair[1] - pair[0]) * ep;
+            }
+          });
+        });
+        state.forEach(function (s, el) {
+          if ('opacity' in s) el.style.opacity = String(s.opacity);
+          if ('width' in s) el.style.width = s.width + 'px';
+          if ('x' in s || 'y' in s || 'scale' in s) {
+            var parts = [];
+            if ('x' in s || 'y' in s) parts.push('translate3d(' + (s.x || 0) + 'px,' + (s.y || 0) + 'px,0)');
+            if ('scale' in s) parts.push('scale(' + s.scale + ')');
+            el.style.transform = parts.join(' ');
+          }
+        });
+      }
+    };
+  }
+};
+</script>'''
+
+
 def composition(title: str, scenes) -> str:
     e = html.escape
     parts, anim, t = [], [], 0.0
@@ -163,32 +231,33 @@ def composition(title: str, scenes) -> str:
     return '''<!doctype html>
 <html lang="ja"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=1920, height=1080">
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+%s
 <style>
+:root{--v-bg:#f7f5f0;--v-ink:#23211d;--v-muted:#77716a;--v-card:#fff;--v-line:#c9c2b6;--v-arrow:#a39b8e;--v-key:#c2410c;--v-key-ink:#9a3412;--v-key-bg:#fff7ed;--v-cap-bg:#23211d;--v-cap-ink:#fff;--v-cap-line:transparent}
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{width:1920px;height:1080px;overflow:hidden;background:#f7f5f0}
-#root{position:relative;width:100%%;height:100%%;color:#23211d;font-family:"Yu Gothic UI","Meiryo",sans-serif}
-.scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:64px 120px 70px;background:#f7f5f0}
-.meta{align-self:stretch;display:flex;justify-content:space-between;font-size:30px;color:#77716a}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--v-bg)}
+#root{position:relative;width:100%%;height:100%%;color:var(--v-ink);font-family:"IBM Plex Sans JP","Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif}
+.scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:64px 120px 70px;background:var(--v-bg)}
+.meta{align-self:stretch;display:flex;justify-content:space-between;font-size:30px;color:var(--v-muted)}
 h1{margin-top:60px;font-size:76px;line-height:1.3;text-align:center}
 .flow{flex:1;display:flex;align-items:center;justify-content:center;gap:28px;width:100%%}
-.box{flex:0 1 340px;min-width:0;padding:38px 26px;border:4px solid #c9c2b6;border-radius:22px;background:#fff;font-size:42px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
-.box.key{border-color:#c2410c;color:#9a3412;background:#fff7ed;font-weight:700}
-.arrow{font-style:normal;font-size:54px;color:#a39b8e}
+.box{flex:0 1 340px;min-width:0;padding:38px 26px;border:4px solid var(--v-line);border-radius:22px;background:var(--v-card);font-size:42px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+.box.key{border-color:var(--v-key);color:var(--v-key-ink);background:var(--v-key-bg);font-weight:700}
+.arrow{font-style:normal;font-size:54px;color:var(--v-arrow)}
 .seq{position:relative;flex:none;width:%dpx}
-.actor{position:absolute;top:0;width:280px;padding:14px 0;border:4px solid #c9c2b6;border-radius:18px;background:#fff;font-size:38px;text-align:center}
-.life{position:absolute;top:84px;border-left:3px dashed #c9c2b6}
-.msg{position:absolute;height:4px;color:#77716a}
-.msg.key{color:#c2410c}
+.actor{position:absolute;top:0;width:280px;padding:14px 0;border:4px solid var(--v-line);border-radius:18px;background:var(--v-card);font-size:38px;text-align:center}
+.life{position:absolute;top:84px;border-left:3px dashed var(--v-line)}
+.msg{position:absolute;height:4px;color:var(--v-muted)}
+.msg.key{color:var(--v-key)}
 .msg .line{position:absolute;top:0;height:4px;background:currentColor}
 .msg.to-right:not(.lost) .line::after,.msg.to-left:not(.lost) .line::after{content:"";position:absolute;top:-10px;border-top:12px solid transparent;border-bottom:12px solid transparent}
 .msg.to-right .line::after{right:-4px;border-left:22px solid currentColor}
 .msg.to-left .line::after{left:-4px;border-right:22px solid currentColor}
-.msg .label{position:absolute;bottom:14px;font-size:34px;line-height:1.3;text-align:center;white-space:nowrap;color:#23211d}
-.msg.key .label{color:#9a3412;font-weight:700}
+.msg .label{position:absolute;bottom:14px;font-size:34px;line-height:1.3;text-align:center;white-space:nowrap;color:var(--v-ink)}
+.msg.key .label{color:var(--v-key-ink);font-weight:700}
 .msg .packet{position:absolute;top:-12px;width:28px;height:28px;border-radius:50%%;background:currentColor;opacity:0}
-.msg .mark{position:absolute;top:-32px;width:44px;font-size:52px;line-height:1;text-align:center;color:#c2410c}
-.caption{max-width:1500px;padding:24px 42px;border-radius:18px;background:#23211d;color:#fff;font-size:44px;line-height:1.55;text-align:center}
+.msg .mark{position:absolute;top:-32px;width:44px;font-size:52px;line-height:1;text-align:center;color:var(--v-key)}
+.caption{max-width:1500px;padding:24px 42px;border-radius:18px;background:var(--v-cap-bg);color:var(--v-cap-ink);border:2px solid var(--v-cap-line);font-size:44px;line-height:1.55;text-align:center}
 </style></head><body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="%s" data-width="1920" data-height="1080">
 %s
@@ -199,42 +268,98 @@ const tl = gsap.timeline({ paused: true });
 %s
 window.__timelines["main"] = tl;
 tl.seek(0);
-</script></body></html>''' % (SEQ_W, t, '\n'.join(parts), '\n'.join(anim))
+</script></body></html>''' % (GSAP_CDN, SEQ_W, t, '\n'.join(parts), '\n'.join(anim))
 
 
 PLAYER_CSS = '''<style>
-html,body{width:auto;height:auto;overflow:visible;background:transparent}
-#stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:8px;background:#f7f5f0;cursor:pointer}
+:root{
+  color-scheme:light dark;
+  --v-bg:var(--muted,light-dark(#f7f5f0,#1c1f24));
+  --v-ink:var(--foreground,light-dark(#23211d,#e6e8eb));
+  --v-muted:var(--muted-foreground,light-dark(#77716a,#9aa4ae));
+  --v-card:var(--card,light-dark(#ffffff,#252a31));
+  --v-line:var(--border,light-dark(#c9c2b6,#3a414b));
+  --v-arrow:var(--muted-foreground,light-dark(#a39b8e,#7a8490));
+  --v-key:light-dark(#c2410c,#fb923c);
+  --v-key-ink:light-dark(#9a3412,#fdba74);
+  --v-key-bg:light-dark(#fff7ed,rgba(251,146,60,.16));
+  --v-cap-bg:light-dark(#23211d,#0f1216);
+  --v-cap-ink:light-dark(#ffffff,#f3f4f6);
+  --v-cap-line:light-dark(transparent,#3a414b);
+  --v-link:var(--primary,light-dark(#2563eb,#6ea0ff));
+}
+@supports not (color:light-dark(#000,#fff)){
+  :root{--v-bg:var(--muted,#f7f5f0);--v-ink:var(--foreground,#23211d);--v-muted:var(--muted-foreground,#77716a);--v-card:var(--card,#ffffff);--v-line:var(--border,#c9c2b6);--v-arrow:var(--muted-foreground,#a39b8e);--v-key:#c2410c;--v-key-ink:#9a3412;--v-key-bg:#fff7ed;--v-cap-bg:#23211d;--v-cap-ink:#ffffff;--v-cap-line:transparent;--v-link:var(--primary,#2563eb)}
+  @media (prefers-color-scheme:dark){:root{--v-bg:var(--muted,#1c1f24);--v-ink:var(--foreground,#e6e8eb);--v-muted:var(--muted-foreground,#9aa4ae);--v-card:var(--card,#252a31);--v-line:var(--border,#3a414b);--v-arrow:var(--muted-foreground,#7a8490);--v-key:#fb923c;--v-key-ink:#fdba74;--v-key-bg:rgba(251,146,60,.16);--v-cap-bg:#0f1216;--v-cap-ink:#f3f4f6;--v-cap-line:#3a414b;--v-link:var(--primary,#6ea0ff)}}
+}
+html,body{width:auto;height:auto;overflow:visible;background:var(--background,transparent);color:var(--v-ink)}
+#stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--radius,8px);border:1px solid var(--v-line);background:var(--v-bg);cursor:pointer}
 #root{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
-#bar{display:flex;align-items:center;gap:10px;padding-top:8px;font:13px sans-serif;color:var(--foreground,#171717)}
-#bar button{min-width:6.5em;padding:4px 10px;font:inherit;color:inherit;background:transparent;border:1px solid var(--border,#d4d4d4);border-radius:6px;cursor:pointer}
-#bar input{flex:1;min-width:0}
-#bar output{min-width:5.5em;text-align:right;font-variant-numeric:tabular-nums}
+#bar{display:flex;align-items:center;gap:8px;padding-top:8px;font:13px/1.4 var(--font-sans,sans-serif);color:var(--v-ink)}
+#bar button,#scenes button{padding:4px 10px;font:inherit;color:inherit;background:transparent;border:1px solid var(--v-line);border-radius:6px;cursor:pointer}
+#bar button:hover,#scenes button:hover{border-color:var(--v-link)}
+#bar button:disabled{opacity:.4;cursor:default}
+#bar button:focus-visible,#scenes button:focus-visible{outline:2px solid var(--v-link);outline-offset:2px}
+#bar .play{min-width:6.5em}
+#bar .nav{min-width:2.4em;padding:4px 6px}
+#bar input{flex:1;min-width:0;accent-color:var(--v-key)}
+#bar output{min-width:5.5em;text-align:right;font-variant-numeric:tabular-nums;color:var(--v-muted)}
+#scenes{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;font:12.5px/1.4 var(--font-sans,sans-serif)}
+#scenes button{color:var(--v-muted);padding:3px 9px}
+#scenes button[aria-current="step"]{border-color:var(--v-key);color:var(--v-key-ink);background:var(--v-key-bg);font-weight:600}
 </style>'''
 
 PLAYER_JS = '''<script>
 (function () {
   var root = document.getElementById('root'), total = Number(root.dataset.duration);
-  if (typeof gsap === 'undefined') {
-    root.outerHTML = '<p style="padding:24px;border:1px solid;border-radius:8px">動画の部品 (GSAP) を CDN から読めず、再生できない。ネットワークを確かめる。</p>';
-    return;
-  }
   var stage = document.createElement('div'); stage.id = 'stage';
   root.before(stage); stage.appendChild(root);
   var bar = document.createElement('div'); bar.id = 'bar';
-  bar.innerHTML = '<button type="button"></button><input type="range" min="0" step="0.05" aria-label="再生位置"><output></output>';
+  bar.innerHTML = '<button type="button" class="play"></button><button type="button" class="nav prev" aria-label="前の場面">◀</button><button type="button" class="nav next" aria-label="次の場面">▶</button><input type="range" min="0" step="0.05" aria-label="再生位置"><output></output>';
   stage.after(bar);
-  var btn = bar.querySelector('button'), seek = bar.querySelector('input'), out = bar.querySelector('output');
-  var scenes = root.querySelectorAll('.scene'), t = 0, playing = false, last = 0;
+  var btn = bar.querySelector('.play'), prevBtn = bar.querySelector('.prev'), nextBtn = bar.querySelector('.next');
+  var seek = bar.querySelector('input'), out = bar.querySelector('output');
+  var scenes = Array.prototype.slice.call(root.querySelectorAll('.scene'));
+  var ranges = scenes.map(function (s) {
+    var a = Number(s.dataset.start), d = Number(s.dataset.duration);
+    return { el: s, start: a, end: a + d, head: (s.querySelector('h1') || {}).textContent || '' };
+  });
+  var nav = null, tabs = [];
+  if (ranges.length > 1) {
+    nav = document.createElement('div'); nav.id = 'scenes';
+    ranges.forEach(function (r, idx) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.textContent = (idx + 1) + '. ' + r.head;
+      b.addEventListener('click', function () { jumpTo(idx); });
+      nav.appendChild(b); tabs.push(b);
+    });
+    bar.after(nav);
+  }
+  var t = 0, playing = false, last = 0;
   seek.max = total;
+  function currentIndex() {
+    for (var i = 0; i < ranges.length; i++) {
+      if (t >= ranges[i].start && (t < ranges[i].end || i === ranges.length - 1)) return i;
+    }
+    return 0;
+  }
   function show() {
-    scenes.forEach(function (s) {
-      var a = Number(s.dataset.start), b = a + Number(s.dataset.duration);
-      s.style.visibility = t >= a && (t < b || b >= total - .01) ? 'visible' : 'hidden';
+    var cur = currentIndex();
+    ranges.forEach(function (r, i) {
+      r.el.style.visibility = i === cur ? 'visible' : 'hidden';
+      if (tabs[i]) tabs[i].setAttribute('aria-current', i === cur ? 'step' : 'false');
     });
     tl.seek(t); seek.value = t;
     out.textContent = Math.floor(t) + ' / ' + Math.round(total) + ' 秒';
     btn.textContent = playing ? '一時停止' : t >= total ? 'もう一度' : '▶ 再生';
+    prevBtn.disabled = cur === 0;
+    nextBtn.disabled = cur === ranges.length - 1;
+  }
+  function jumpTo(idx) {
+    idx = Math.max(0, Math.min(ranges.length - 1, idx));
+    var r = ranges[idx];
+    t = playing ? r.start : Math.max(r.start, r.end - .3);
+    show();
   }
   function tick(now) {
     if (!playing) return;
@@ -249,27 +374,79 @@ PLAYER_JS = '''<script>
     show();
   }
   btn.onclick = stage.onclick = toggle;
+  prevBtn.onclick = function () { jumpTo(currentIndex() - 1); };
+  nextBtn.onclick = function () { jumpTo(currentIndex() + 1); };
   seek.oninput = function () { playing = false; t = Number(seek.value); show(); };
-  new ResizeObserver(function () { root.style.transform = 'scale(' + stage.clientWidth / 1920 + ')'; }).observe(stage);
+  document.addEventListener('keydown', function (e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'Space' && tag !== 'BUTTON') { e.preventDefault(); toggle(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); jumpTo(currentIndex() - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); jumpTo(currentIndex() + 1); }
+    else if (e.key === 'Home') { e.preventDefault(); playing = false; t = 0; show(); }
+  });
+  function fit() { root.style.transform = 'scale(' + (stage.clientWidth / 1920) + ')'; }
+  new ResizeObserver(fit).observe(stage); fit();
+  if (location.hash === '#video-check') {
+    bar.style.display = 'none';
+    if (nav) nav.style.display = 'none';
+    stage.style.width = '1920px'; root.style.transform = 'none';
+    var issues = [];
+    ranges.forEach(function (r, idx) {
+      t = Math.max(r.start, r.end - .3); show();
+      var sr = r.el.getBoundingClientRect();
+      var h1 = r.el.querySelector('h1'), cap = r.el.querySelector('.caption');
+      var h1r = h1 && h1.getBoundingClientRect(), capr = cap && cap.getBoundingClientRect();
+      r.el.querySelectorAll('.box, .actor, .caption, h1, .msg .label').forEach(function (el) {
+        var er = el.getBoundingClientRect();
+        var overX = Math.max(el.scrollWidth - el.clientWidth, sr.left - er.left, er.right - sr.right);
+        var overY = Math.max(el.scrollHeight - el.clientHeight, er.bottom - sr.bottom);
+        if (overX > 4 || overY > 4) {
+          issues.push({ scene: idx + 1, head: r.head, text: el.textContent.trim().slice(0, 24), over: Math.round(Math.max(overX, overY)) });
+        }
+      });
+      var fig = r.el.querySelector('.seq') || r.el.querySelector('.flow');
+      if (fig && capr) {
+        var fr = fig.getBoundingClientRect();
+        if (fr.bottom > capr.top + 4) issues.push({ scene: idx + 1, head: r.head, text: '図と字幕が重なる', over: Math.round(fr.bottom - capr.top) });
+        if (h1r && fr.top < h1r.bottom - 4) issues.push({ scene: idx + 1, head: r.head, text: '見出しと図が重なる', over: Math.round(h1r.bottom - fr.top) });
+      }
+    });
+    var pre = document.createElement('pre'); pre.id = 'video-check'; pre.textContent = JSON.stringify(issues);
+    document.body.appendChild(pre);
+    return;
+  }
   var at = /[#&]t=([\\d.]+)/.exec(location.hash);
-  if (at) { t = Number(at[1]); bar.style.display = 'none'; show(); return; }
+  if (at) { t = Number(at[1]); bar.style.display = 'none'; if (nav) nav.style.display = 'none'; show(); return; }
   t = Math.min(2, total); show(); t = 0;
 })();
 </script>'''
 
 
 def player(comp: str) -> str:
-    return comp.replace('</head>', PLAYER_CSS + '</head>').replace('</body>', PLAYER_JS + '</body>')
+    return (comp.replace(GSAP_CDN, LOCAL_TIMELINE_JS)
+            .replace('</head>', PLAYER_CSS + '</head>')
+            .replace('</body>', PLAYER_JS + '</body>'))
+
+
+def video_issues(out: bytes):
+    m = re.search(r'<pre id="video-check">(.*?)</pre>', out.decode('utf-8', 'replace'), flags=re.S)
+    try:
+        items = json.loads(html.unescape(m.group(1)))
+    except (AttributeError, ValueError):
+        return ['描画検査を省いた (結果を読み取れない)。はみ出しと重なりは未検証と書く']
+    return [f'描画: 場面 {it["scene"]}「{it["head"]}」の「{it["text"]}」が {it["over"]}px はみ出す/重なる'
+            for it in items]
 
 
 def frame_sheet(page: Path, scenes, png: Path, work: Path):
-    """各場面の終わり近く (要素が出そろった時点) のコマを、ヘッドレスのブラウザで 1 枚に並べて撮る。撮れなければ理由を返す。"""
+    """各場面の終わり近くのコマを 1 枚に並べて撮り、同時にはみ出し・重なりを計測する。(警告一覧, 省いた理由) を返す。"""
     spec = importlib.util.spec_from_file_location('render_check', Path(__file__).with_name('render-check.py'))
     rc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rc)
     browser = rc.find_browser()
     if not browser:
-        return 'Edge / Chrome が見つからない'
+        return [], 'Edge / Chrome が見つからない'
     cols, t, cells = min(3, len(scenes)), 0.0, []
     for s in scenes:
         t += s['dur']
@@ -280,13 +457,26 @@ def frame_sheet(page: Path, scenes, png: Path, work: Path):
                      f'grid-template-columns:repeat({cols},640px);gap:8px;padding:8px}}div{{width:640px;height:360px;overflow:hidden}}'
                      'iframe{border:0;transform:scale(.3333);transform-origin:0 0}</style>' + ''.join(cells), encoding='utf-8')
     size = (cols * 648 + 8, rows * 368 + 8)
-    proc = rc.launch(browser, size, ['--virtual-time-budget=8000', f'--screenshot={png}'], sheet.as_uri(), work / 'profile')
+    shot_proc = rc.launch(browser, size, ['--virtual-time-budget=8000', f'--screenshot={png}'], sheet.as_uri(), work / 'profile')
+    check_proc = rc.launch(browser, (1920, 1080), ['--virtual-time-budget=3000', '--dump-dom'],
+                           page.as_uri() + '#video-check', work / 'profile-check')
+    warns = []
     try:
-        proc.communicate(timeout=rc.TIMEOUT * 2)
+        shot_proc.communicate(timeout=rc.TIMEOUT * 2)
     except subprocess.TimeoutExpired:
-        proc.kill()
-        return 'ブラウザが時間内に終わらなかった'
-    return None if png.exists() else 'コマを撮れなかった'
+        shot_proc.kill()
+        shot_proc.wait()
+        check_proc.kill()
+        check_proc.wait()
+        return [], 'ブラウザが時間内に終わらなかった'
+    try:
+        out = check_proc.communicate(timeout=rc.TIMEOUT)[0]
+        warns = video_issues(out)
+    except subprocess.TimeoutExpired:
+        check_proc.kill()
+        check_proc.wait()
+        warns = ['描画検査を省いた (ブラウザが時間内に終わらなかった)。はみ出しと重なりは未検証と書く']
+    return warns, (None if png.exists() else 'コマを撮れなかった')
 
 
 def run(cmd, cwd=None):
@@ -338,11 +528,13 @@ def main():
     seconds = sum(s['dur'] for s in scenes)
     with tempfile.TemporaryDirectory(prefix='explain-video-', ignore_cleanup_errors=True) as tmp:
         work = Path(tmp)
-        skipped = frame_sheet(page, scenes, frames, work)
+        warns, skipped = frame_sheet(page, scenes, frames, work)
         # mp4 の描画が失敗しても HTML で渡せるよう、先に場所を出す
         if skipped:
             print(f'??  コマの目視を省いた ({skipped})。報告に見た目は未検証と書く')
         else:
+            for w in warns:
+                print(f'??  {w}')
             print(f'コマ: {frames}  <- Read で見て、文字切れと重なりが無いか確かめる')
         if scratch and page.parent == Path(scratch).resolve():
             quoted = title.replace('"', "'")

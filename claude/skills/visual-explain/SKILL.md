@@ -15,7 +15,7 @@ description: ユーザへ何かを報告する際に使う。最終の返信を�
 python "<skill dir>/scripts/choose-form.py" --question "<ユーザーの問い>" --items 4 --chars 250 --lines 4 --decisions 1
 ```
 
-`--items` は答えに並ぶ項目の数で、答えが 1 つなら 1 を渡す (渡さないと、一覧を求める問いは項目数が分からないものとしてシートになる)。`--kind` には list / compare / steps / commands / ui / manuscript / report を必要なときだけ渡す。会話の目安は 3 行・200 字・3 項目・要判断 1 問で、hook の上限 (7 行・400 字・5 項目) より狭い。迷う値は大きめに見積もる。
+`--items` は答えに並ぶ項目の数で、答えが 1 つなら 1 を渡す (渡さないと、一覧を求める問いは項目数が分からないものとしてシートになる)。`--kind` には list / compare / steps / commands / ui / video / manuscript / report を必要なときだけ渡す。会話の目安は 3 行・200 字・3 項目・要判断 1 問で、hook の上限 (7 行・400 字・5 項目) より狭い。迷う値は大きめに見積もる。
 
 | 状況 | 形 |
 |---|---|

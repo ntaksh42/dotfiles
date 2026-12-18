@@ -55,7 +55,16 @@ class ChooseFormTest(unittest.TestCase):
 
     def test_special_forms(self):
         self.assertEqual(cf.choose(kind='ui')[0], '比較シート')
+        self.assertEqual(cf.choose(kind='video')[0], '解説動画')
         self.assertEqual(cf.choose(kind='manuscript', chars=5000)[0], '原稿ファイル')
+
+    def test_video_request_phrases(self):
+        for q in ('二重保存の原因を動画にして', 'debounce の動きを動画で説明して', '再試行をアニメーションで見せて'):
+            form, why = cf.choose(q, items=1)
+            self.assertEqual(form, '解説動画', q)
+            self.assertIn('new-video.py', why, q)
+        self.assertEqual(cf.choose('動画にして', kind='list')[0], '報告シート')
+        self.assertEqual(cf.choose('動画の説明をHTMLレポートにまとめて')[0], '報告シート')
 
 
 if __name__ == '__main__':
