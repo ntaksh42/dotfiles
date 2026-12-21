@@ -55,12 +55,12 @@ class NewSheetTest(unittest.TestCase):
                 ns.build('# 対応不要 | x\n```graph\n' + body + '\n```\n', 'R')
 
     def test_figure_suggestion_only_without_figures(self):
-        self.assertIn('graph', ns.suggest_figure('# 対応不要 | x\n失敗したら再試行する。\n') or '')
-        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```compare\na | 1 -> 2\n```\n再試行する\n'))
+        self.assertIn('図の提案', ns.suggest_figure('# 対応不要 | x\n失敗したら再試行する。\n') or '')
+        self.assertIn('時刻', ns.suggest_figure('# 対応不要 | x\n10:02 検知、10:05 停止、10:20 復旧\n') or '')
+        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n10:02 検知、10:05 停止\n'))
+        for lang in ('svg', 'compare'):
+            self.assertIsNone(ns.suggest_figure(f'# 対応不要 | x\n```{lang}\na | 1 -> 2\n```\n再試行する\n'))
         self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```text\n再試行\n```\n'))
-        # 比較の無い 1 段 flow だけがあり、本文が 2 軸や時系列なら、より合う図を提案する
-        hint = ns.suggest_figure('# 要判断 1 件 | x\n```flow\n計画 -> 実装 -> !検証\n```\n効果と手間で選ぶ。\n')
-        self.assertIn('quad', hint or '')
 
     def test_decision_count_mismatch_is_ng(self):
         mismatch = ns.build('# 要判断 2 件 | x\n## 要判断: A\n推奨: a — r\n', 'R')
@@ -404,20 +404,17 @@ class NewSheetTest(unittest.TestCase):
             with self.assertRaises(ns.InputError, msg=src):
                 ns.build('# 対応不要 | x\n' + src + '\n', 'R')
 
-    def test_checker_warns_boxes_only_figure(self):
-        row = '<g><rect x="{}" y="10" width="80" height="40"/><text>a</text></g>'
-        svg = '<svg viewBox="0 0 960 80">' + ''.join(row.format(x) for x in (10, 110, 210))
-        svg += '<g class="key"><rect x="310" y="10"/></g></svg>'
-        _, warns, _, _ = checker.check_sheet(ns.build('# 対応不要 | x\n```svg\n' + svg + '\n```\n', 'R'))
-        self.assertTrue(any('箱を並べただけ' in w for w in warns), warns)
-        _, warns, _, _ = checker.check_sheet(ns.build('# 対応不要 | x\n```flow\na -> b -> !c\n```\n', 'R'))
-        self.assertFalse(any('箱を並べただけ' in w for w in warns), warns)
+    def test_checker_leaves_drawing_style_to_the_writer(self):
+        row = '<g><rect x="{}" y="10" width="80" height="40"/><text>{}</text></g>'
+        svg = '<svg viewBox="0 0 640 80">' + ''.join(row.format(x, n) for x, n in ((10, 'alpha'), (110, 'beta'), (210, 'gamma'))) + '</svg>'
+        src = '# 対応不要 | x\n```svg\n' + svg + '\n```\n## 項目\n- alpha: 1\n- beta: 2\n- gamma: 3\n'
+        self.assertEqual(checker.check_sheet(ns.build(src, 'R'))[:2], ([], []))
 
-    def test_boxes_only_skips_generated_figures_in_any_attribute_order(self):
-        rects = ''.join(f'<rect x="{x}" y="{y}" width="{w}" height="40"/>' for x, y, w in ((0, 0, 80), (0, 60, 60), (100, 120, 40)))
-        for head in ('<svg class="nest" viewBox="0 0 960 80">', '<svg viewBox="0 0 960 80" class="fit nest">'):
-            self.assertEqual(checker.boxes_only(head + rects + '</svg>'), 0, head)
-        self.assertEqual(checker.boxes_only('<svg viewBox="0 0 960 80" class="nested">' + rects + '</svg>'), 1)
+    def test_hand_drawn_svg_gets_the_same_sizing(self):
+        self.assertIn('max-width:600px;min-width:480px', ns.fence_html('svg', '<svg viewBox="0 0 600 80"></svg>'))
+        self.assertIn('max-width:320px;min-width:256px', ns.fence_html('svg', '<svg width="320" viewBox="0 0 640 200"></svg>'))
+        for svg in ('<svg viewBox="0 0 900 80"></svg>', '<svg viewBox="0 0 600 80" aria-label="前 -> 後" style="width:50%"></svg>', '<svg style="width:50%" viewBox="0 0 600 80"></svg>', '<svg></svg>'):
+            self.assertIn(svg, ns.fence_html('svg', svg))
 
     def test_mermaid_adds_script_only_when_used(self):
         page = ns.build('# 対応不要 | x\n## 図\n```mermaid\nflowchart LR\n A-->B\n```\n', 'R')
@@ -646,18 +643,6 @@ class NewSheetTest(unittest.TestCase):
         self.assertIn('<th scope="row">甲2</th>', index)
         self.assertNotIn('<th scope="row">甲1</th>', index)
         self.assertIn('版1', index)  # 古い版も一覧の表には残す
-
-    def test_checker_warns_figure_copying_items(self):
-        svg = ''.join(f'<text>{n}</text>' for n in ('alpha', 'beta', 'gamma'))
-        src = (f'# 対応不要 | x\n```svg\n<svg viewBox="0 0 9 9"><g class="key"><rect/></g>{svg}</svg>\n```\n'
-               '## 項目\n- alpha: 1\n- beta: 2\n- gamma: 3\n')
-        _, warns, _, _ = checker.check_sheet(ns.build(src, 'R'))
-        self.assertTrue(any('書き写し' in w for w in warns), warns)
-        # 3 つのうち 2 つ (6 割以上) でも警告する
-        _, warns, _, _ = checker.check_sheet(ns.build(src.replace('<text>gamma</text>', ''), 'R'))
-        self.assertTrue(any('書き写し' in w for w in warns), warns)
-        _, warns, _, _ = checker.check_sheet(ns.build(src.replace('<text>beta</text><text>gamma</text>', ''), 'R'))
-        self.assertFalse(any('書き写し' in w for w in warns), warns)
 
     def test_independent_priority_findings_need_no_figures(self):
         src = ('# 要対応 | 保存先と再試行の確認が必要\n## 項目\n'

@@ -36,13 +36,6 @@ class LimitsInDocsTest(unittest.TestCase):
         ):
             self.assertIn(phrase, text)
 
-    def test_scripts_read_limits(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('choose_form', ROOT / 'scripts' / 'choose-form.py')
-        cf = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cf)
-        self.assertEqual((cf.CHAT_LINES, cf.CHAT_CHARS, cf.CHAT_ITEMS), (LIMITS['chat']['lines'], LIMITS['chat']['chars'], LIMITS['chat']['items']))
-
 
 class SplitReferencesTest(unittest.TestCase):
     def test_every_figure_type_has_a_file(self):

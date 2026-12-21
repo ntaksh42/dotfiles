@@ -13,7 +13,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { toolUsesThisTurn } from './transcript.mjs'
 
-// 上限と目安は visual-explain の limits.json にまとめてある (choose-form.py・check-sheet.py と共有)。
+// 上限と目安は visual-explain の limits.json にまとめてある (check-sheet.py と共有)。
 // インストーラはこの hook の隣へ reply-limits.json として写す。リポジトリの中ではスキルのものを直接読む。
 // 見つからないときは何もしない (誤った値で止めるより通す)
 const LIMIT_FILES = ['reply-limits.json', '../skills/visual-explain/limits.json']

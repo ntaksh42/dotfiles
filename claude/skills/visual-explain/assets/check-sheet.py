@@ -9,9 +9,9 @@
   - 相対 URL の外部参照 (self-contained 違反)
   - 比較シート: 推奨の行 (.pick) が無い論点、文字の多すぎ (本文の文章 600 字超、結論 120 字超)
   - 報告シート (NG): 結論 40 字超、「次:」の埋め草、箇条書き 6 個以上、段落・箇条書き 1 つが 80 字超
-  - 報告シート (警告): 図がある場合の要点の印 (class="key") の欠落、タイトルの状態の語の欠落・ずれ、
+  - 報告シート (警告): タイトルの状態の語の欠落・ずれ、
     本文 800 字超、表のセル 40 字超、畳みが本文より長い、
-    表のセルの埋め草 (「特になし」「引き続き注視」など、することの無い対応案)、箱を並べただけの図
+    表のセルの埋め草 (「特になし」「引き続き注視」など、することの無い対応案)
   - 詳細 (<!-- report-sheet detail -->): 本文の総量・箇条書きの個数の目安は当てない。段落の上限は当てる
 
 終了コード 0 = 出してよい / 1 = 直してから出す。標準ライブラリのみ (python3.8+)。
@@ -33,8 +33,6 @@ REPORT_CONCL_LIMIT = LIMITS['sheet']['title']
 REPORT_CELL_LIMIT = LIMITS['sheet']['cell']
 REPORT_BULLET_LIMIT = LIMITS['hook']['bullets']      # 会話の箇条書きの上限と同じ
 REPORT_PARA_LIMIT = LIMITS['sheet']['paragraph']     # 段落・箇条書き 1 つの上限
-# 図の見出しが題名で終わっている (結論の文になっていない) ときの語尾
-TOPIC_CAPTION = r'(もの|一覧|構成|内容|概要|まとめ|について|状況|結果|比較|変更|違い|流れ|仕組み|関係|全体像|範囲|手順|一覧表)$'
 STATE_WORDS = r'対応不要|要判断\s*\d+\s*件|要対応|未完了'
 FILLER = r'(特に)?(なし|無し|不要|対応不要|なし。|-|—|ー|－)|(引き続き|今後も)?(注視|様子見|監視|経過観察)(する)?|念のため(確認|見直し)(する)?|現状維持|そのまま'
 
@@ -55,46 +53,6 @@ def prose_length(live: str):
     concl_rest = visible_len(re.sub(r'<p\b.*?</p>', '', concl_html, flags=re.DOTALL))
     gl = sum(visible_len(t) for t in re.findall(r'<div class=["\']gl["\'][^>]*>(.*?)</div>', body, flags=re.DOTALL))
     return sum(visible_len(t) for _, t in parts) + concl_rest + gl, concl_len
-
-
-def copied_figure(live: str, row_names):
-    """図の文字が「## 項目」の名前をほぼそのまま並べただけなら、例を 2 つ返す。そうでなければ ''。
-
-    名前が 3 つ以上あり、その 6 割以上 (かつ 2 つ以上) が SVG の <text> にそのまま出てくるとき書き写しとみなす。
-    Mermaid の図は描画前に文字を読めないので見ない。
-    """
-    names = {n for n in row_names if n}
-    if len(names) < 3:
-        return ''
-    texts = set()
-    for svg in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
-        texts |= {htmllib.unescape(re.sub(r'<[^>]+>', '', t)).strip()
-                  for t in re.findall(r'<text\b[^>]*>(.*?)</text>', svg, flags=re.DOTALL)}
-    hit = sorted(n for n in names if n in texts)
-    return '、'.join(hit[:2]) if len(hit) >= max(2, 0.6 * len(names)) else ''
-
-
-def boxes_only(live: str) -> int:
-    """矢印・線・棒が無く、箱を並べただけの SVG の数。同じ大きさの升が縦横に並ぶ図は状態の格子として数えない。"""
-    def pos(attr, name):
-        m = re.search(rf'\b{name}=["\']?(-?[\d.]+)', attr)
-        return m.group(1) if m else None
-    n = 0
-    for svg in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
-        cls = re.match(r'<svg\s[^>]*?\bclass=["\']([^"\']*)["\']', svg)
-        if cls and {'nest', 'grid', 'stats'} & set(cls.group(1).split()):  # 生成器が描く構成・状態・数字の図
-            continue
-        if re.search(r'<(line|path|polyline|polygon)\b|class=["\'][^"\']*\bbar\b', svg):
-            continue
-        rects = re.findall(r'<rect\b([^>]*)>', svg)
-        if len(rects) < 3:
-            continue
-        # 同じ大きさの升が縦横に並ぶ図は、状態の格子として通す
-        same_size = len({(pos(r, 'width'), pos(r, 'height')) for r in rects}) == 1
-        if same_size and len({pos(r, 'x') for r in rects}) >= 2 and len({pos(r, 'y') for r in rects}) >= 2:
-            continue
-        n += 1
-    return n
 
 
 INLINE_SCRIPT = re.compile(r'<script\b(?![^>]*\bsrc=)[^>]*>.*?</script>', re.DOTALL)
@@ -119,24 +77,6 @@ def check_sheet(html: str):
         warns.append('<!-- review-sheet-format: v6 --> が無い (どの規約で書いたシートかの目印)')
     total, concl = prose_length(live)
     if is_report:
-        row_names = [htmllib.unescape(re.sub(r'<span class=["\']tag[^>]*>.*?</span>|<[^>]+>', '', t)).strip()
-                     for t in re.findall(r'<strong class=["\']item-name["\']>(.*?)</strong>', live, flags=re.DOTALL)]
-        copied = copied_figure(live, row_names)
-        if copied:
-            warns.append(f'図の箱の語が項目の名前の書き写し ({copied}) — 図にはタイトルの結論 (何が起きるか) を描く')
-        n_boxes = boxes_only(live)
-        if n_boxes:
-            warns.append(f'矢印も棒も無く箱を並べただけの図が {n_boxes} 枚 — 流れなら flow の記法で矢印を付け、量なら bars にする。表と同じ内容なら省く')
-        if '<svg' in live and not re.search(r'class=["\'][^"\']*\b(key|changed|cell-done|cell-fail)\b', live):
-            warns.append('要点の印 (class="key") が無い — 図の中で要点の要素だけを赤くする')
-        for fig in re.findall(r'<svg\b.*?</svg>', live, flags=re.DOTALL):
-            # compare で変わる行が 2 つ以上あり焦点が無いと、どの行も同じ強さになり、どこを見るか分からない
-            if 'class="after"' in fig and not re.search(r'class="(?:changed|key)"', fig):
-                warns.append('compare の図に焦点が無い — いちばん見てほしい行に ! (悪化・要対応なら !!) を付ける')
-            cap = re.search(r'<text\b[^>]*class="cap"[^>]*>(.*?)</text>', fig, flags=re.DOTALL)
-            cap_text = htmllib.unescape(re.sub(r'<[^>]+>', '', cap.group(1))).strip() if cap else ''
-            if cap_text and re.search(TOPIC_CAPTION, cap_text):
-                warns.append(f'図の見出し「{cap_text[:30]}」が題名止め — 図から分かる結論を文で書く (例: 「5 つ入れ、読む量が 3 割減る」)')
         shown = re.sub(r'<(svg|details|style)\b.*?</\1>', '', live, flags=re.DOTALL)
         long_paras = [n for n in (visible_len(b) for _, b in re.findall(r'<(p|li)\b[^>]*>(.*?)</\1>', shown, flags=re.DOTALL))
                       if n > REPORT_PARA_LIMIT]

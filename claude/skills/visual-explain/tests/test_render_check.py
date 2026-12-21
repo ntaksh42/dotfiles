@@ -96,25 +96,14 @@ class FigureClarityTest(unittest.TestCase):
         return page, checker.check_sheet(page)[1]
 
     def test_compare_focus_only_on_marked_row(self):
-        page, warns = self.warns('```compare', '# 上限を広げて差し戻しが減る', '行数 | 5 行 -> !7 行', '字数 | 300 字 -> 400 字', '```')
+        page, _ = self.warns('```compare', '# 上限を広げて差し戻しが減る', '行数 | 5 行 -> !7 行', '字数 | 300 字 -> 400 字', '```')
         self.assertEqual(page.count('<g class="changed">'), 1)
         self.assertEqual(page.count('<g class="after">'), 1)
         self.assertIn('✓</text>', page)
-        self.assertFalse([w for w in warns if '焦点' in w], warns)
-
-    def test_compare_without_focus_warns(self):
-        _, warns = self.warns('```compare', '# 上限を広げて差し戻しが減る', '行数 | 5 -> 7', '字数 | 300 -> 400', '```')
-        self.assertTrue([w for w in warns if 'compare の図に焦点が無い' in w], warns)
 
     def test_single_change_is_focus(self):
         page, _ = self.warns('```compare', '行数 | 5 -> 7', '表 | 不可', '```')
         self.assertIn('<g class="changed">', page)
-
-    def test_topic_caption_warns(self):
-        _, warns = self.warns('```flow', '# 今回の変更', '段: a -> !b', '```')
-        self.assertTrue([w for w in warns if '題名止め' in w], warns)
-        _, warns = self.warns('```flow', '# 保存すると記事が 2 件できる', '段: a -> !b', '```')
-        self.assertFalse([w for w in warns if '題名止め' in w], warns)
 
     def test_numbers_and_key_badge(self):
         page, _ = self.warns('```flow', '# 237 行が 120 行に減る', '段: 読む -> !120 行', '```')
