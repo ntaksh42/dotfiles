@@ -204,6 +204,23 @@ def clean_svg(svg: str) -> str:
     return re.sub(r'(?is)((?:xlink:)?href)\s*=\s*(["\']?)\s*javascript:[^"\'>]*\2', '', svg)
 
 
+def fit_svg(svg: str) -> str:
+    """手描きの SVG にも、記法の図と同じ寸法の決まりを付ける: 描いた幅より拡大せず、縮めきれなければ枠の中で横にスクロールさせる。
+
+    幅が FIG_W を超える図と、自分で style を書いた図は触らない。
+    """
+    m = re.search(r'<svg\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', svg)
+    box = m and re.search(r'viewBox=["\'][\d.\-]+[ ,]+[\d.\-]+[ ,]+([\d.]+)', m.group(0))
+    if not box or re.search(r'\sstyle\s*=', m.group(0)):
+        return svg
+    own = re.search(r'\swidth\s*=\s*["\']?([\d.]+)(?:px)?["\'\s>]', m.group(0))  # width を書いた図は、その幅を描いた幅とみなす
+    w = float((own or box).group(1))
+    if w > FIG.FIG_W:
+        return svg
+    style = f' style="width:100%;max-width:{w:.0f}px;min-width:{w * FIG.MIN_SCALE:.0f}px;margin-left:auto;margin-right:auto"'
+    return svg[:m.start() + 4] + style + svg[m.start() + 4:]
+
+
 def figure_example(lang: str) -> str:
     """図の書式の誤りに添える、references/figures/<型>.md の最初の作例。エージェントが読み直さずに直せるようにする。"""
     try:
@@ -227,7 +244,7 @@ def fence_html(lang: str, code: str, figure_wrap=True) -> str:
             return figure
         return f'<div class="figure">{figure}</div>' if figure_wrap else f'<div class="lead">{figure}</div>'
     if lang == 'svg':
-        svg = clean_svg(code)
+        svg = fit_svg(clean_svg(code))
         return f'<div class="figure">{svg}</div>' if figure_wrap else f'<div class="lead">{svg}</div>'
     if lang == 'mermaid':
         return f'<pre class="mermaid">{html.escape(code, quote=False)}</pre>'
@@ -704,34 +721,25 @@ def render_body(src: str, prev=None, ctx=None):
 # ---- 静的な判定 --------------------------------------------------------------
 
 FIGURE_FENCE = re.compile(r'^```(?:' + '|'.join(sorted(FIG.RENDER)) + r'|svg|mermaid)\b', re.M)
-SUGGESTIONS = [
-    ('graph', re.compile(r'再試行|リトライ|繰り返|ループ|差し戻|やり直'), '戻る・繰り返す動きがある。graph の戻り矢印 (循環は点線) で描ける'),
-    ('timeline', re.compile(r'(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)(?:.|\n)*?(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)(?:.|\n)*?(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)'), '時刻の並びがある。timeline で経過を描ける'),
-    ('quad', re.compile(r'(?=.*(?:効果|価値|影響))(?=.*(?:手間|工数|コスト|負担))', re.S), '効果と手間のような 2 軸の比較がある。quad で案を置ける'),
-    ('grid', re.compile(r'(?=.*(?:確認済み|対応済み|完了|通過))(?=.*(?:未確認|未検証|未対応|未実施))', re.S), '済みと未了が混ざる一覧がある。grid で状態の抜けを見渡せる'),
-    ('sequence', re.compile(r'応答|リクエスト|呼び出し|送信'), '誰が誰に何を送るかの話がある。sequence で描ける'),
-    ('compare', re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後'), '前後の比較がある。compare で描ける'),
+FIGURE_CUES = [
+    (re.compile(r'再試行|リトライ|繰り返|ループ|差し戻|やり直'), '戻る・繰り返す動き'),
+    (re.compile(r'(?:(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)[\s\S]*?){3}'), '時刻の並び'),
+    (re.compile(r'(?=.*(?:効果|価値|影響))(?=.*(?:手間|工数|コスト|負担))', re.S), '2 軸の比較'),
+    (re.compile(r'(?=.*(?:確認済み|対応済み|完了|通過))(?=.*(?:未確認|未検証|未対応|未実施))', re.S), '済みと未了の混ざる一覧'),
+    (re.compile(r'応答|リクエスト|呼び出し|送信'), '主体どうしのやり取り'),
+    (re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後'), '前後の比較'),
 ]
-PLAIN_ONE_ROW_FLOW = re.compile(r'^```flow\s*\n(?:#[^\n]*\n|\s*\n)*([^\n]+)\n\s*```', re.M)
 
 
 def suggest_figure(src: str):
-    """図が無い本文や、比較の無い 1 段 flow だけの本文に、より合う記法があれば 1 つだけ勧める。"""
-    fences = FIGURE_FENCE.findall(src)
-    prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
-    if not fences:
-        for kind, pattern, hint in SUGGESTIONS:
-            if pattern.search(prose):
-                return f'図の提案: {hint} (読み手が図で拾えるときだけ。references/figures/{kind}.md)'
+    """図が 1 枚も無い本文に、図で見せられそうな内容があれば 1 つだけ知らせる。描き方は指定しない。"""
+    if FIGURE_FENCE.search(src):
         return None
-    if len(fences) == 1:
-        m = PLAIN_ONE_ROW_FLOW.search(src)
-        if m and not re.match(r'^[^:：]{1,16}[:：]', m.group(1).strip()):
-            for kind, pattern, hint in SUGGESTIONS:
-                if kind in ('timeline', 'quad', 'grid') and pattern.search(prose):
-                    return f'図の提案: 1 段の flow より {kind} が合う可能性 — {hint} (references/figures/{kind}.md)'
+    prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
+    for pattern, what in FIGURE_CUES:
+        if pattern.search(prose):
+            return f'図の提案: {what}がある。図で見せられないか考える (表や短文で足りるなら不要)'
     return None
-
 
 
 def load_checker():

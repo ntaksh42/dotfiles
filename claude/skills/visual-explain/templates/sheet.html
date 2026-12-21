@@ -60,7 +60,7 @@ svg .old rect{stroke-dasharray:5 4}
 svg .old text{fill:var(--ag-muted)}
 svg .expected rect{stroke:var(--ag-ink)}
 svg .after rect{stroke:var(--ag-muted)}
-svg .changed rect,svg .changed line{stroke:var(--ag-green)}
+svg .changed rect,svg .changed line,svg .changed path,svg .changed circle,svg .changed ellipse{stroke:var(--ag-green)}
 svg .changed rect{stroke-width:3;fill:var(--ag-green-bg)}
 svg .changed line{stroke-width:3}
 svg .changed text{fill:var(--ag-green);font-weight:700}
@@ -83,9 +83,12 @@ svg .cell-fail .state{fill:var(--ag-red)}
 svg .cell-skip rect{stroke:var(--ag-line)}
 svg .cell-skip text{fill:var(--ag-muted)}
 svg .cap{fill:var(--ag-muted);font-size:15px;font-weight:600}
-svg rect,svg line,svg path,svg circle{stroke:var(--ag-muted);fill:none;stroke-width:1.5}
-svg .key rect,svg .key line,svg .key path,svg .key circle{stroke:var(--ag-red);stroke-width:3}
-svg .key rect,svg .key circle{fill:var(--ag-red-bg)}
+svg rect,svg line,svg path,svg circle,svg ellipse{stroke:var(--ag-muted);fill:none;stroke-width:1.5}
+svg polygon{fill:var(--ag-muted);stroke:none}
+svg .key polygon{fill:var(--ag-red)}
+svg .changed polygon{fill:var(--ag-green)}
+svg .key rect,svg .key line,svg .key path,svg .key circle,svg .key ellipse{stroke:var(--ag-red);stroke-width:3}
+svg .key rect,svg .key circle,svg .key ellipse{fill:var(--ag-red-bg)}
 svg .key text{fill:var(--ag-red);font-weight:700}
 svg .bar{fill:var(--ag-muted);stroke:none}
 /* 戻りの矢印・枠・基準線・2 軸の図 */
