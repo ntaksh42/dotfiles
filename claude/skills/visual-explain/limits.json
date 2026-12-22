@@ -18,8 +18,7 @@
     "_comment": "報告シートの検査 (assets/check-sheet.py)。prose を超えると new-sheet.py が詳細の形にする",
     "title": 40,
     "paragraph": 80,
-    "prose": 800,
-    "cell": 40
+    "prose": 800
   },
   "figure": {
     "_comment": "省略記法で描く 1 枚の図の上限 (scripts/figures.py)。grid・bars・sequence の箱は数えない。width は図を描く幅の上限、min_scale は表示で縮めてよい下限 (これより狭い枠では図を横にスクロールさせる。render-check.py も同じ値で縮みすぎを知らせる)",
