@@ -8,11 +8,11 @@
   - 問いカード・回答フォームの混入 (推奨は論点の下の .pick 行に書く)
   - 相対 URL の外部参照 (self-contained 違反)
   - 比較シート: 推奨の行 (.pick) が無い論点、文字の多すぎ (本文の文章 600 字超、結論 120 字超)
-  - 報告シート (NG): 結論 40 字超、「次:」の埋め草、箇条書き 6 個以上、段落・箇条書き 1 つが 80 字超
+  - 報告シート (NG): 結論 40 字超、「次:」の埋め草、段落・箇条書き 1 つが 80 字超
   - 報告シート (警告): タイトルの状態の語の欠落・ずれ、
-    本文 800 字超、表のセル 40 字超、畳みが本文より長い、
+    本文 800 字超、畳みが本文より長い、
     表のセルの埋め草 (「特になし」「引き続き注視」など、することの無い対応案)
-  - 詳細 (<!-- report-sheet detail -->): 本文の総量・箇条書きの個数の目安は当てない。段落の上限は当てる
+  - 詳細 (<!-- report-sheet detail -->): 本文の総量の目安は当てない。段落の上限は当てる
 
 終了コード 0 = 出してよい / 1 = 直してから出す。標準ライブラリのみ (python3.8+)。
 """
@@ -30,11 +30,17 @@ PROSE_LIMIT = LIMITS['comparison']['prose']
 CONCL_LIMIT = LIMITS['comparison']['title']
 REPORT_PROSE_LIMIT = LIMITS['sheet']['prose']
 REPORT_CONCL_LIMIT = LIMITS['sheet']['title']
-REPORT_CELL_LIMIT = LIMITS['sheet']['cell']
-REPORT_BULLET_LIMIT = LIMITS['hook']['bullets']      # 会話の箇条書きの上限と同じ
 REPORT_PARA_LIMIT = LIMITS['sheet']['paragraph']     # 段落・箇条書き 1 つの上限
 STATE_WORDS = r'対応不要|要判断\s*\d+\s*件|要対応|未完了'
 FILLER = r'(特に)?(なし|無し|不要|対応不要|なし。|-|—|ー|－)|(引き続き|今後も)?(注視|様子見|監視|経過観察)(する)?|念のため(確認|見直し)(する)?|現状維持|そのまま'
+
+
+FOLD = re.compile(r'<details class="fold"><summary>.*?</summary>|</details><!--/fold-->', re.DOTALL)
+
+
+def unfold(html: str) -> str:
+    """生成器の畳み (fold) を外す。開けば読む本文なので、字数や形の判定では畳んでいないものとして数える。"""
+    return FOLD.sub('', html)
 
 
 def visible_len(fragment: str) -> int:
@@ -44,7 +50,7 @@ def visible_len(fragment: str) -> int:
 
 def prose_length(live: str):
     """本文の文章 (見出し・結論・段落・キャプション・表) の文字数。SVG と畳みの中は数えない。"""
-    body = re.sub(r'<(svg|details|style)\b.*?</\1>', '', live, flags=re.DOTALL)
+    body = re.sub(r'<(svg|details|style)\b.*?</\1>', '', unfold(live), flags=re.DOTALL)
     parts = re.findall(r'<(h1|h2|p|figcaption|td|th|li)\b[^>]*>(.*?)</\1>', body, flags=re.DOTALL)
     concl = re.search(r'<div class=["\']concl["\'][^>]*>(.*?)</div>', body, flags=re.DOTALL)
     concl_html = concl.group(1) if concl else ''
@@ -61,7 +67,7 @@ INLINE_SCRIPT = re.compile(r'<script\b(?![^>]*\bsrc=)[^>]*>.*?</script>', re.DOT
 def check_sheet(html: str):
     # 中身を持つ script (生成器の JS と、本文の文字を含む report-data) は検査しない。src 付きの script は外部参照の検査に残す
     html_wo_scripts = INLINE_SCRIPT.sub('', html)
-    live = re.sub(r'<!--.*?-->', '', html_wo_scripts, flags=re.DOTALL)
+    live = re.sub(r'<!--.*?-->', '', unfold(html_wo_scripts), flags=re.DOTALL)
     errors, warns = [], []
     n_todo = len(re.findall(r'TODO', html_wo_scripts))
     if n_todo:
@@ -109,16 +115,10 @@ def check_sheet(html: str):
         if concl > REPORT_CONCL_LIMIT:
             errors.append(f'結論 (タイトル) が {concl} 字 (上限 {REPORT_CONCL_LIMIT} 字・1 文)。補足は次の行へ移す')
         body = re.sub(r'<svg\b.*?</svg>|<details\b(?![^>]*class=["\']item\b).*?</details>', '', live, flags=re.DOTALL)
-        n_li = len(re.findall(r'<li\b', body))
-        if not is_detail and n_li > REPORT_BULLET_LIMIT:
-            errors.append(f'箇条書きが {n_li} 個 (上限 {REPORT_BULLET_LIMIT} 個)。6 個以上は「## 項目」に並べる')
-        # 表のセルと、項目の内容・対応案 (どちらも 1 行で読める長さにする)
+        # 表のセルと、項目の内容・対応案 (埋め草の検査に使う)
         cells = [a or b for a, b in re.findall(
             r'<td\b[^>]*>(.*?)</td>|<(?:span|p) class=["\']item-(?:body|act)["\']>(.*?)</(?:span|p)>',
             re.sub(r'<(span|code) class=["\']evidence-line["\'].*?</\1>', '', body, flags=re.DOTALL), flags=re.DOTALL)]
-        long_cells = [n for n in (visible_len(t) for t in cells) if n > REPORT_CELL_LIMIT]
-        if long_cells and not is_detail:
-            warns.append(f'表のセル・項目の内容 {len(long_cells)} 個が {REPORT_CELL_LIMIT} 字超 (最長 {max(long_cells)} 字)。文でなく句で書く')
         fillers = [t for t in (htmllib.unescape(re.sub(r'<[^>]+>', '', c)).strip() for c in cells) if re.fullmatch(FILLER, t)]
         if fillers:
             warns.append(f'することの無い埋め草が {len(fillers)} 個 (例「{fillers[0]}」)。対応案のセルは空にし、全行で空なら列ごと削る')

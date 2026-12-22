@@ -38,6 +38,7 @@ CONFIG = SKILL_DIR / 'output-config.toml'
 PAIR_FIGURE = 560    # 広い画面で 2 列に並べる節の、図の幅の上限 (これより広い図は縮んで読みにくい)
 PAIR_TABLE = (8, 3)  # 同じく、表の行数 (見出しを含む) と列数の上限
 PAIR_TEXT = 120      # 同じく、図と表のほかに置ける文字数
+BULLET_SHOWN = json.loads((SKILL_DIR / 'limits.json').read_text(encoding='utf-8'))['hook']['bullets']
 PEEK_AROUND = 3      # 根拠の小窓に出す、指した行の前後の行数
 PEEK_LINES = 30      # 小窓 1 つの行数の上限
 PEEK_COLS = 200      # 小窓の 1 行の文字数の上限
@@ -335,7 +336,30 @@ def render_table(rows):
             + table(trs[TABLE_FOLD:]) + '\n</details>')
 
 
+def fold(summary: str, content: str) -> str:
+    """開くまで隠す部分。閉じの印 (<!--/fold-->) があるので、検査は畳みを外して中身も本文として数える。"""
+    return f'<details class="fold"><summary>{summary}</summary>\n{content}\n</details><!--/fold-->'
+
+
 def render_list(entries):
+    """1 つの並びは BULLET_SHOWN 個まで見せ、残り (入れ子ごと) は畳む。"""
+    top = min(e[0] for e in entries)
+    starts = [i for i, e in enumerate(entries) if e[0] == top]
+    if len(starts) <= BULLET_SHOWN:
+        return list_html(entries)
+    cut = starts[BULLET_SHOWN]
+    rest = list_html(entries[cut:])
+    before = 0  # 切れ目の直前まで続く番号付きの項目の数。番号はその続きから振る
+    for i in reversed(starts[:BULLET_SHOWN]):
+        if not entries[i][1]:
+            break
+        before += 1
+    if entries[cut][1] and before:
+        rest = rest.replace('<ol>', f'<ol start="{before + 1}">', 1)
+    return list_html(entries[:cut]) + fold(f'残り {len(starts) - BULLET_SHOWN} 個', rest)
+
+
+def list_html(entries):
     """(字下げ幅, 番号付きか, 本文) の列から入れ子のリストを作る。字下げは幅でなく出現した幅の順位を深さにする。"""
     levels = sorted({e[0] for e in entries})
     out, stack, open_li = [], [], []
@@ -417,6 +441,11 @@ def render_blocks(lines):
                 lm = LIST_RE.match(lines[i])
                 entries.append((len(lm.group(1).replace('\t', '    ')), lm.group(2)[0].isdigit(), lm.group(3)))
                 i += 1
+                ahead = i
+                while ahead < n and not lines[ahead].strip():
+                    ahead += 1
+                if ahead < n and LIST_RE.match(lines[ahead]):  # 空行を挟んでも同じ並びとして数える
+                    i = ahead
             out.append(render_list(entries))
             continue
         if not line.strip():
@@ -509,7 +538,10 @@ def render_head(lines):
         parts.append(f'<div class="next"><b>→</b><span>{inline(nxt)}</span></div>')
     parts += figs
     if pts:
-        parts.append('<ul class="points">' + ''.join(f'<li>{inline(p)}</li>' for p in pts) + '</ul>')
+        items = [f'<li>{inline(p)}</li>' for p in pts]
+        parts.append('<ul class="points">' + ''.join(items[:BULLET_SHOWN]) + '</ul>')
+        if items[BULLET_SHOWN:]:
+            parts.append(fold(f'残り {len(items) - BULLET_SHOWN} 個', '<ul class="points">' + ''.join(items[BULLET_SHOWN:]) + '</ul>'))
     return parts, concl
 
 
@@ -596,7 +628,9 @@ def render_items(title, lines, ctx=None):
     labels = sorted(groups, key=lambda l: (order.index(l) if l in order else (len(order) + (l in ('推測', '未検証'))), l))
     lane_names = {'': 'そのほか', '確認済み': 'そのほか'}  # 確認済みは既定の状態なので、その語を札にしない
     out = ['<div class="lanes">']
+    folded = []
     for label in labels:
+        start = len(out)
         lane_id = f'lane-{len(ctx.get("lanes", [])) + 1}'
         ctx.setdefault('lanes', []).append(lane_id)
         kind = {'優先': 'priority', '推測': 'guess', '未検証': 'unverified'}.get(label, 'plain')
@@ -624,6 +658,13 @@ def render_items(title, lines, ctx=None):
             else:
                 out.append(f'<div class="{cls}"{attrs}><div class="item-head">{head}</div></div>')
         out.append('</section>')
+        if label != '優先':
+            folded += out[start:]
+            del out[start:]
+    if folded:
+        count = sum(len(v) for k, v in groups.items() if k != '優先')
+        name = '残りの項目' if '優先' in groups else '項目'
+        out.append(fold(f'{name} {count} 件', '\n'.join(folded)))
     out.append('</div>')
     return '\n'.join(out)
 
@@ -681,6 +722,8 @@ def render_body(src: str, prev=None, ctx=None):
     ctx['prev'] = prev
     sections = split_sections(src)
     body, concl = render_head(sections[0][1])
+    head_len = len(body)
+    decisions = []
     toc = []
     n_dec = sum(1 for t, _ in sections[1:] if t.startswith('要判断'))
     seen = 0
@@ -695,15 +738,15 @@ def render_body(src: str, prev=None, ctx=None):
         elif re.match(r'^項目(\s*[:：]|$)', title):
             part = render_items(title, lines, ctx)
         elif title == '注意点':
-            part = ('<h2>注意点</h2><div class="warn"><ul>'
-                    + ''.join(f'<li>{inline(" ".join(i))}</li>' for i in bullets(lines)) + '</ul></div>')
+            notes = [f'<li>{inline(" ".join(i))}</li>' for i in bullets(lines)]
+            part = fold(f'注意点 {len(notes)} 件', '<div class="warn"><ul>' + ''.join(notes) + '</ul></div>')
         elif title.startswith('付録'):
             summary = re.sub(r'^付録\s*[:：]?\s*', '', title) or '経緯'
             text = '\n'.join(lines).strip('\n')
             part = f'<details><summary>{inline(summary)}</summary><pre>{html.escape(text, quote=False)}</pre></details>'
         else:  # 自由な節: 普通の Markdown として描く
             part = f'<h2 class="sec">{inline(title)}</h2>\n<div class="content">\n{render_blocks(lines)}\n</div>'
-        body.append(f'<div class="block" id="{sid}">\n{part}\n</div>')
+        (decisions if title.startswith('要判断') else body).append(f'<div class="block" id="{sid}">\n{part}\n</div>')
         toc.append((sid, title))
         if part.startswith('<div class="lanes"'):
             ctx['last_items'] = len(body) - 1
@@ -713,6 +756,7 @@ def render_body(src: str, prev=None, ctx=None):
         body[at] = body[at][:-len('\n</div>')] + '\n' + gone + '\n</div>'
     elif gone:
         body.append(gone)
+    body[head_len:head_len] = decisions  # 決めてもらう問いは、書いた順に関係なく冒頭 (タイトル・図・要点) の直後に出す
     ctx.update(decisions=n_dec, state=parse_title(sections[0][1])[1], concl=concl)
     words = concl + '\n' + ' '.join(t for t, _ in sections[1:])
     return '\n'.join(pair_blocks(body)), concl, toc, words
@@ -727,7 +771,8 @@ FIGURE_CUES = [
     (re.compile(r'(?=.*(?:効果|価値|影響))(?=.*(?:手間|工数|コスト|負担))', re.S), '2 軸の比較'),
     (re.compile(r'(?=.*(?:確認済み|対応済み|完了|通過))(?=.*(?:未確認|未検証|未対応|未実施))', re.S), '済みと未了の混ざる一覧'),
     (re.compile(r'応答|リクエスト|呼び出し|送信'), '主体どうしのやり取り'),
-    (re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後'), '前後の比較'),
+    (re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後|^課題\s*[:：](?:.|\n)*?^修正\s*[:：]', re.M), '前後の比較'),
+    (re.compile(r'処理順|順序|の順に'), '処理の順序'),
 ]
 
 

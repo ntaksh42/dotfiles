@@ -31,7 +31,6 @@ class LimitsInDocsTest(unittest.TestCase):
             f"結論 (タイトル) {s['title']} 字超",
             f"箇条書き {h['bullets']} 個まで",
             f"本文は {s['prose']} 字",
-            f"表のセルと項目の内容・`対応:` は {s['cell']} 字",
             f"箱 {f['boxes']} 個まで、赤 (`!`) {f['red']} 個まで",
         ):
             self.assertIn(phrase, text)

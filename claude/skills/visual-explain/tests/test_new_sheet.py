@@ -167,10 +167,39 @@ class NewSheetTest(unittest.TestCase):
         errors, _, _, _ = checker.check_sheet(page)
         self.assertTrue(any('結論' in e for e in errors), errors)
 
-    def test_six_bullets_is_ng(self):
-        page = ns.build('# 対応不要 | x\n' + ''.join(f'- 点{i}\n' for i in range(6)), 'R')
-        errors, _, _, _ = checker.check_sheet(page)
-        self.assertTrue(any('箇条書き' in e for e in errors), errors)
+    def test_sixth_bullet_is_folded(self):
+        for src in ('# 対応不要 | x\n', '# 対応不要 | x\n## 一覧\n'):
+            page = ns.build(src + ''.join(f'- 点{i}\n' for i in range(6)), 'R')
+            self.assertEqual(checker.check_sheet(page)[0], [])
+            self.assertRegex(page, r'<details class="fold"><summary>残り 1 個</summary>\s*<ul[^>]*><li>点5')
+
+    def test_folded_list_numbering_and_blank_lines(self):
+        mixed = ns.build('# 対応不要 | x\n## l\n- a\n- b\n- c\n1. d\n2. e\n3. f\n', 'R')
+        self.assertIn('<ol start="3">', mixed)
+        loose = ns.build('# 対応不要 | x\n## l\n' + '\n\n'.join(f'- 点{i}' for i in range(6)), 'R')
+        self.assertIn('<summary>残り 1 個</summary>', loose)
+
+    def test_folded_paragraph_is_still_checked(self):
+        src = '# 対応不要 | x\n' + '- 点\n' * 5 + '- ' + 'あ' * 81 + '\n'
+        errors, _, _, _ = checker.check_sheet(ns.build(src, 'R'))
+        self.assertTrue(any('80 字超' in e for e in errors), errors)
+
+    def test_figure_hint_for_change_and_order(self):
+        self.assertIn('前後の比較', ns.suggest_figure('課題: 遅い\n修正: 速くした\n'))
+        self.assertIn('処理の順序', ns.suggest_figure('処理順を入れ替えた\n'))
+
+    def test_only_priority_items_and_decisions_show_first(self):
+        src = ('# 要判断 1 件 | x\n## 調査\n本文\n## 項目\n- [優先] p: 直す\n- q: 軽い\n'
+               '## 注意点\n- 未検証\n## 要判断: どれ\n推奨: A\n')
+        body = ns.build(src, 'R').split('<main>')[1]
+        self.assertLess(body.index('class="decision"'), body.index('>調査<'))
+        self.assertLess(body.index('>p<'), body.index('<summary>残りの項目 1 件'))
+        self.assertLess(body.index('<summary>残りの項目 1 件'), body.index('>q<'))
+        self.assertIn('<summary>注意点 1 件</summary>', body)
+
+    def test_folded_text_still_counts_for_layout(self):
+        rows = ''.join('- ' + 'あ' * 70 + '\n' for _ in range(12))
+        self.assertIn('<!-- report-sheet detail -->', ns.build('# 対応不要 | x\n## 注意点\n' + rows, 'R'))
 
     def test_five_bullets_and_40_chars_pass(self):
         src = '# 対応不要 | ' + 'あ' * 40 + '\n```flow\n!a -> b\n```\n' + ''.join(f'- 点{i}\n' for i in range(5))
