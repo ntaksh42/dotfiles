@@ -104,10 +104,11 @@ def check(path, need_shots=True):
     tmp = tempfile.mkdtemp(prefix='ve-render-')
     try:
         # まず計測の 2 起動だけを並べて走らせる。通常のシートで崩れが無ければ撮影の 2 起動を省ける
-        procs = [
-            launch(browser, PHONE, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/a'),
-            launch(browser, DESKTOP, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/e'),
-        ]
+        procs = [launch(browser, PHONE, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/a')]
+        # PC 幅で測るのは冒頭の図の下端だけなので、図の無いシートでは起動しない
+        has_figure = re.search(r'<svg\b|class="mermaid"', path.read_text(encoding='utf-8'))
+        if has_figure:
+            procs.append(launch(browser, DESKTOP, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/e'))
         if need_shots:
             procs += [
                 launch(browser, DESKTOP, [f'--screenshot={shots[0]}'], url, f'{tmp}/b'),
@@ -130,7 +131,7 @@ def check(path, need_shots=True):
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-        wide = measured(outs[1])
+        wide = measured(outs[1]) if has_figure else None
         warns = []
         if data is not None:
             warns = [

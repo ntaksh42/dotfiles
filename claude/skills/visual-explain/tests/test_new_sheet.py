@@ -3,6 +3,8 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -264,7 +266,7 @@ class NewSheetTest(unittest.TestCase):
         page = ns.build(src, 'R')
         self.assertIn('<h2 class="sec">背景</h2>', page)
         self.assertIn('<ul><li>a<ul><li>a1</li></ul></li></ul><ol><li>b</li></ol>', page)
-        self.assertIn('<td>p | q</td>', page)
+        self.assertIn('<td class="nw">p | q</td>', page)
         self.assertIn('class="tag tag-red">重大</span>', page)
         self.assertIn('<blockquote>引用</blockquote>', page)
         self.assertIn('width:85%', page)
@@ -644,6 +646,46 @@ class NewSheetTest(unittest.TestCase):
         self.assertIn('<nav class="jump"><a href="#sec-1">要判断 1</a> <a href="#item-1">優先 1</a></nav>',
                       ns.build(src, 'R', layout='detail'))
         self.assertNotIn('<nav class="jump">', ns.build(src, 'R'))
+
+    def test_single_target_has_no_jump_bar(self):
+        self.assertNotIn('<nav class="jump">', ns.build('# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n', 'R', layout='detail'))
+
+    def test_later_sections_fold_when_deciding(self):
+        rest = '## 一\nあ\n## 二\nい\n## 三\n```svg\n<svg viewBox="0 0 10 10"></svg>\n```\n'
+        page = ns.build('# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n' + rest, 'R')
+        self.assertIn('<h2 class="sec">一</h2>', page)
+        self.assertIn('<summary>二</summary>', page)
+        self.assertIn('<h2 class="sec">三</h2>', page)
+        self.assertNotIn('<summary>二</summary>', ns.build('# 対応不要 | x\n' + rest, 'R'))
+
+    def test_escaped_fences_are_read(self):
+        page = ns.build('# 対応不要 | x\n\\`\\`\\`flow\na -> b\n\\`\\`\\`\n\\`c\\` を直す\n', 'R')
+        self.assertIn('<svg', page)
+        self.assertIn('<code>c</code>', page)
+        quoted = '```text\n\\`\\`\\`flow\n```\n'
+        self.assertEqual(ns.unescape_fences(quoted), quoted)
+
+    def test_short_columns_do_not_wrap(self):
+        page = ns.build('# 対応不要 | x\n## 表\n| 番号 | 説明 |\n|---|---|\n| 10 | 折り返してよい長さの説明の文 |\n', 'R')
+        self.assertIn('<th class="nw">番号</th><th>説明</th>', page)
+        self.assertIn('<td class="nw">10</td><td>', page)
+
+    def test_long_source_path_shows_file_name(self):
+        with mock.patch.object(ns, 'source_uri', return_value='vscode://file/x'):
+            link = ns.source_link('src/features/pull-requests/PrDiffReview.tsx:352')
+        self.assertIn('<code>PrDiffReview.tsx:352</code>', link)
+        self.assertIn('data-src="src/features/pull-requests/PrDiffReview.tsx:352"', link)
+
+    def test_ng_keeps_the_source_for_editing(self):
+        src = '# 対応不要 | x\r\n' + 'あ' * 90 + '\r\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, 'TEMP': tmp, 'TMP': tmp, 'TMPDIR': tmp, 'PYTHONUTF8': '1'}
+            env.pop('ORCA_CHAT_SCRATCH_DIR', None)
+            run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'new-sheet.py'), '-', '--name', 'x', '--no-render'],
+                                 input=src.encode(), capture_output=True, env=env)
+            self.assertEqual(run.returncode, 1)
+            path = re.search(r'本文 (.+?\.md)', run.stdout.decode('utf-8')).group(1)
+            self.assertEqual(Path(path).read_bytes().decode('utf-8'), src)
 
     def test_write_index(self):
         with tempfile.TemporaryDirectory() as d:

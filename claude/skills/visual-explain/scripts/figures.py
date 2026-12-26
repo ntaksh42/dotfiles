@@ -128,7 +128,7 @@ def text_el(x, y, lines, anchor='middle', cls=''):
     """lines を y を中心に縦に並べた <text>。"""
     top = y - (len(lines) - 1) * LINE_H / 2 + 5
     c = f' class="{cls}"' if cls else ''
-    num = cls not in ('cap', 'head', 'sub', 'edge-label', 'state', 'bar-label')   # 見出し・補助・棒の項目名では数字を目立たせない
+    num = cls not in ('cap', 'head', 'sub', 'edge-label', 'state', 'bar-label') and not cls.startswith('ui-')   # 見出し・補助・棒の項目名では数字を目立たせない
     if len(lines) == 1:
         return f'<text x="{x:.0f}" y="{top:.0f}" text-anchor="{anchor}"{c}>{label_html(lines[0], num)}</text>'
     spans = ''.join(f'<tspan x="{x:.0f}" dy="{0 if i == 0 else LINE_H}">{label_html(l, num)}</tspan>'
@@ -835,6 +835,8 @@ def grid(code: str) -> str:
         key, name = key_name(name)
         if not sep or not name or not state.strip():
             raise ValueError(f'grid の行は「名前 | 状態」の形で書く: {line}')
+        if '|' in state:
+            raise ValueError(f'grid の 1 行に升が 2 つ以上ある: {line} — 1 行に 1 升だけ書く')
         cells.append((key, name, re.sub(r'^[✓✗○−]\s*', '', state.strip())))   # 印は状態の語から付ける
     if not cells:
         raise ValueError('grid の図に升が無い — 「名前 | 状態」を 1 行 1 升で書く')
@@ -878,8 +880,59 @@ def _focus_token(s: str):
     return '', s
 
 
+AMOUNT = re.compile(r'(約\s*)?(\d+(?:,\d{3})*(?:\.\d+)?)\s*([^\d\s]{0,6})')
+
+
+def amounts(before: str, after: str):
+    """前後がどちらも同じ単位の量なら (前の値, 後の値, 単位)。そうでなければ None。
+
+    単位の無い数は、状態コードや版番号のように大小に意味の無いことがあるので量とみなさない。
+    """
+    b, a = AMOUNT.fullmatch(before), AMOUNT.fullmatch(after)
+    if not b or not a or not b.group(3) or b.group(3) != a.group(3):
+        return None
+    old, new = (float(m.group(2).replace(',', '')) for m in (b, a))
+    return (old, new, b.group(3)) if max(old, new) > 0 else None
+
+
+def compare_bars(caption, heads, rows, values, lone) -> str:
+    """前後が量だけの compare。差の大きさが形で分かるよう、箱でなく棒で描く。単位が同じ行は同じ目盛りにする。"""
+    width = 520
+    label_w = min(150, max(text_w(r[0]) for r in rows) + 16)
+    head_w = max(text_w(h) for h in heads) + 10
+    value_w = max(text_w(v) for r in rows for v in r[1:3]) + 34   # ✓ と数字の太さの分を足す
+    x = PAD + label_w + head_w
+    area = max(80, width - PAD - x - value_w)
+    tops = {}
+    for old, new, unit in values:
+        tops[unit] = max(tops.get(unit, 0), old, new)
+    body, y = [], PAD
+    if caption:
+        caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
+        body.append(text_el(PAD, y + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
+        y += 18 + LINE_H * len(caption_lines)
+    for (name, before, after, focus), (old, new, unit) in zip(rows, values):
+        names = wrap(name, label_w - 12, split_long=True)
+        h = max(56, len(names) * LINE_H + 8)
+        body.append(text_el(PAD, y + h / 2, names, anchor='start'))
+        after_cls = 'key' if focus == 'bad' else ('changed' if focus == 'good' or lone else 'after')
+        mark = {'key': ' !', 'changed': ' ✓'}.get(after_cls, '')
+        for head, text, value, cls, cy in ((heads[0], before, old, 'old', y + h / 2 - 14),
+                                           (heads[1], after + mark, new, after_cls, y + h / 2 + 14)):
+            bw = max(2, area * value / tops[unit])
+            body.append(f'<g class="{cls}">' + text_el(PAD + label_w, cy, [head], anchor='start', cls='sub')
+                        + f'<rect class="bar" x="{x:.0f}" y="{cy - 10:.0f}" width="{bw:.0f}" height="20" rx="3"/>'
+                        + text_el(x + bw + 8, cy, [text], anchor='start') + '</g>')
+        y += h + 14
+    description = '。'.join(f'{n}: {b} → {a}' for n, b, a, _ in rows)
+    return svg(y - 14 + PAD, body, f'{caption}。{description}' if caption else description, width)
+
+
 def compare(code: str) -> str:
-    """変更の前後。1 行が 1 観点で「観点 | 前 -> 後」。矢印の無い行は変化なしとして 1 つの箱にまとめる。"""
+    """変更の前後。1 行が 1 観点で「観点 | 前 -> 後」。矢印の無い行は変化なしとして 1 つの箱にまとめる。
+
+    全行の前後が同じ単位の量なら、箱でなく棒で描く (compare_bars)。
+    """
     caption, lines = split_caption(code)
     rows = []
     heads = ('前', '後')
@@ -911,6 +964,9 @@ def compare(code: str) -> str:
     check_red(sum(bool(r[3]) for r in rows))
     changed = [r for r in rows if r[2]]
     lone = len(changed) == 1 and not changed[0][3]
+    values = [amounts(b, a) for _, b, a, _ in rows]
+    if all(values) and max(text_w(h) for h in heads) <= 120:   # 長い列見出しは棒の横に収まらないので箱で描く
+        return compare_bars(caption, heads, rows, values, lone)
     # 短い文では 390px 幅のシートに収まる 448px に保ち、長い説明があるときだけ最大 560px まで広げて縦伸びを抑える
     longest = max((max(text_w(b), text_w(a)) for _, b, a, _ in rows if a), default=0)
     longest_name = max((text_w(n) for n, *_ in rows), default=0)
@@ -1104,5 +1160,118 @@ def quad(code: str) -> str:
     return svg(base + 16 + PAD, body, f'{caption}。{description}' if caption else description, width)
 
 
+SCREEN_PART = re.compile(r'(!{0,2})(?:\[([^\]]*)\]|\((~?)([^)]+)\)(\*\d*)?)\s*')
+MAX_SCREEN_LINES = 9
+
+
+def screen_bar(line: str, x, y, w):
+    """入力欄 [文字] とボタン (文字) が並ぶ 1 行を描く。入力欄はボタンの残りの幅を分け合う。"""
+    parts, pos = [], 0
+    while pos < len(line):
+        m = SCREEN_PART.match(line, pos)
+        if not m:
+            raise ValueError(f'screen の行を読めない: {line} — 入力欄は [文字]、ボタンは (文字)、押せないボタンは (~文字)')
+        parts.append(m.groups())
+        pos = m.end()
+    fixed = sum(text_w(label) + 24 for _, field, _, label, _ in parts if field is None)
+    fields = sum(field is not None for _, field, *_ in parts)
+    room = w - fixed - 8 * (len(parts) - 1)
+    field_w = room / fields if fields else 0
+    if room < 0 or any(field is not None and text_w(field) + 16 > field_w for _, field, *_ in parts):
+        raise ValueError(f'screen の 1 行に収まらない: {line} — 言葉を短くするか、行を分ける')
+    out, cursor = [], ''
+    for focus, field, off, label, click in parts:
+        cls = {'!': 'changed', '!!': 'key'}.get(focus, '')
+        if field is not None:
+            pw = field_w
+            out.append(f'<g class="{cls or "ui"}"><rect x="{x:.0f}" y="{y:.0f}" width="{pw:.0f}" height="28" rx="4"/>'
+                       + text_el(x + 10, y + 14, [field], anchor='start', cls='ui-text') + '</g>')
+        else:
+            pw = text_w(label) + 24
+            out.append(f'<g class="{cls or ("ui-off" if off else "ui-button")}"><rect x="{x:.0f}" y="{y:.0f}" width="{pw:.0f}" height="28" rx="5"/>'
+                       + text_el(x + pw / 2, y + 14, [label], cls='ui-text') + '</g>')
+            if click:
+                cx, cy = x + pw - 14, y + 18
+                cursor = (f'<path class="ui-cursor" d="M{cx:.0f} {cy:.0f} l0 18 l4 -4 l4 8 l4 -2 l-4 -8 l6 0 z"/>'
+                          + (text_el(cx - 6, cy + 21, [f'×{click[1:]}'], anchor='end', cls='ui-click') if click[1:] else ''))
+        x += pw + 8
+    return ''.join(out), cursor
+
+
+def screen(code: str) -> str:
+    """画面の略図。`@見出し` ごとに窓を 1 つ描き、2 つなら左右に並べて前後を見比べる。
+
+    行の書き方: `[入力欄] (ボタン) (~押せないボタン)`、`- 一覧の行 | 右の札`、`> コードや端末の行`、`---` は区切り線、
+    それ以外は小さな文字。`!` は変わった所 (緑)、`!!` は困る所 (赤)、ボタンの後の `*2` は 2 回押すこと。
+    """
+    caption, lines = split_caption(code)
+    windows = []
+    for line in lines:
+        if line.startswith('@'):
+            windows.append((line[1:].strip(), []))
+        elif not windows:
+            raise ValueError(f'screen は「@見出し」の行から始める: {line}')
+        else:
+            windows[-1][1].append(line)
+    if not 1 <= len(windows) <= 2 or not all(title and rows for title, rows in windows):
+        raise ValueError('screen の窓は 1 つか 2 つで、それぞれに見出しと中身を書く')
+    if max(len(rows) for _, rows in windows) > MAX_SCREEN_LINES:
+        raise ValueError(f'screen の窓の中身は {MAX_SCREEN_LINES} 行まで — 変わる所の周りだけを描く')
+    gap = 20
+    width = FIG_W if len(windows) == 2 else 420
+    w = (width - 2 * PAD - gap * (len(windows) - 1)) / len(windows)
+    body, top = [], PAD
+    if caption:
+        caption_lines = wrap(caption, width - 2 * PAD, split_long=True)
+        body.append(text_el(PAD, top + len(caption_lines) * LINE_H / 2, caption_lines, anchor='start', cls='cap'))
+        top += 14 + LINE_H * len(caption_lines)
+    titles = [wrap(title, w, split_long=True) for title, _ in windows]
+    frame = top + LINE_H * max(map(len, titles)) + 8
+    drawn, bottom, said = [], 0, []
+    for i, (title, rows) in enumerate(windows):
+        x, y = PAD + i * (w + gap), frame + 36
+        ix, iw, parts, cursors = x + 14, w - 28, [], []
+        parts.append(text_el(x, top + LINE_H * len(titles[i]) / 2, titles[i], anchor='start', cls='ui-title'))
+        for row in rows:
+            if re.fullmatch(r'-{3,}', row):
+                parts.append(f'<line class="ui-rule" x1="{x:.0f}" y1="{y + 2:.0f}" x2="{x + w:.0f}" y2="{y + 2:.0f}"/>')
+                y += 12
+                continue
+            if re.match(r'!{0,2}[\[(]', row):
+                markup, cursor = screen_bar(row, ix, y, iw)
+                parts.append(markup)
+                cursors.append(cursor)
+                y += 36 + (16 if cursor else 0)
+                continue
+            m = re.match(r'([->])\s+(!{0,2})\s*(.+)$', row)
+            kind, focus, text = m.groups() if m else ('', *re.match(r'(!{0,2})\s*(.*)$', row).groups())
+            cls = {'!': 'changed', '!!': 'key'}.get(focus, '')
+            text, _, tag = (p.strip() for p in text.partition('|')) if kind == '-' else (text, '', '')
+            tag_w = text_w(tag) + 14 if tag else 0
+            if iw - 26 - tag_w < 60:
+                raise ValueError(f'screen の札が長い: {row} — 札は短い語にする')
+            text_lines = wrap(text, iw - 26 - tag_w, split_long=True)
+            h = len(text_lines) * LINE_H + (8 if kind == '-' or cls else 2)
+            box = ''
+            if kind == '-' or cls:
+                box = f'<rect x="{ix:.0f}" y="{y:.0f}" width="{iw:.0f}" height="{h:.0f}" rx="4"/>'
+            text_cls = {'-': 'ui-text', '>': 'ui-code'}.get(kind, 'ui-text' if cls else 'ui-note')
+            parts.append(f'<g class="{cls or "ui"}">{box}'
+                         + text_el(ix + (16 if cls else 10 if box else 0), y + h / 2, text_lines, anchor='start', cls=text_cls)
+                         + (text_el(ix + iw - 10, y + h / 2, [tag], anchor='end', cls='ui-tag') if tag else '') + '</g>')
+            y += h + 6
+        drawn.append((x, parts, cursors))
+        bottom = max(bottom, y + 8)
+        said.append(f'{title}: ' + '、'.join(re.sub(r'^[->]\s+|!+|[\[\]()~]', '', r) for r in rows if not re.fullmatch(r'-{3,}', r)))
+    check_red(sum(part.count('<g class="key">') for _, parts, _ in drawn for part in parts))
+    for x, parts, cursors in drawn:   # 窓の高さを揃え、枠を中身の下に敷く
+        body.append(f'<g class="ui-window"><rect x="{x:.0f}" y="{frame:.0f}" width="{w:.0f}" height="{bottom - frame:.0f}" rx="8"/>'
+                    + f'<line x1="{x:.0f}" y1="{frame + 22:.0f}" x2="{x + w:.0f}" y2="{frame + 22:.0f}"/>'
+                    + ''.join(f'<circle cx="{x + 14 + 12 * k:.0f}" cy="{frame + 11:.0f}" r="3.5"/>' for k in range(3)) + '</g>')
+        body.extend(parts + cursors)
+    description = '。'.join(said)
+    return svg(bottom + PAD, body, f'{caption}。{description}' if caption else description, width)
+
+
 RENDER = {'flow': flow, 'bars': bars, 'sequence': sequence, 'graph': graph, 'nest': nest, 'grid': grid,
-          'compare': compare, 'stats': stats, 'timeline': timeline, 'quad': quad}
+          'compare': compare, 'stats': stats, 'timeline': timeline, 'quad': quad, 'screen': screen}
