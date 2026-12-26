@@ -44,6 +44,37 @@ class FiguresTest(unittest.TestCase):
         self.assertEqual(minimum, round(width * fig.MIN_SCALE))
         self.assertLessEqual(minimum, 390 - 2 * 14)  # シートの左右に 14px ずつ余白がある
 
+    def test_compare_draws_amounts_as_bars(self):
+        out = fig.compare('小 | 40ms -> 20ms\n大 | 200ms -> !50ms')
+        widths = [int(w) for w in re.findall(r'class="bar"[^>]*? width="(\d+)"', out)]
+        self.assertAlmostEqual(widths[0] / widths[2], 40 / 200, delta=0.02)   # 単位が同じ行は同じ目盛り
+        self.assertEqual(out.count('class="bar"'), 4)
+        for boxes in ('a | 5 行 -> 7 字', 'a | 5 行 -> なし', 'a | 5 -> 7\nb | 不可', 'a | 0 件 -> 0 件', '状態 | 200 -> 500',
+                      '@列 キャッシュを使わないとき | 使うとき\na | 5 ms -> 7 ms'):
+            self.assertNotIn('class="bar"', fig.compare(boxes), boxes)
+
+    def test_screen_draws_windows_and_marks(self):
+        out = fig.screen('# 題\n@前\n[件名] (保存)*2\n一覧\n- !!件名 | 重複\n@後\n[件名] !(~保存中)\n> $ run')
+        self.assertEqual(out.count('class="ui-window"'), 2)
+        self.assertEqual((out.count('<g class="key">'), out.count('<g class="changed">'), out.count('class="badge"')), (1, 1, 2))
+        self.assertIn('×2', out)
+        self.assertIn('class="ui-code"', out)
+        self.assertNotIn('!!', out)
+        self.assertLessEqual(float(re.search(r'viewBox="0 0 ([\d.]+)', out).group(1)), fig.FIG_W)
+
+    def test_screen_counts_only_red_marks(self):
+        self.assertNotIn('class="key"', fig.screen('@a\n> echo !!\n> echo !!\n> echo !!'))
+
+    def test_screen_rejects_bad_input(self):
+        for code in ('[a]', '@前', '@a\nx\n@b\nx\n@c\nx', '@a\n(x) y', '@a\n[' + 'あ' * 40 + ']', '@a' + '\nx' * 10,
+                     '@a\n- !!x\n- !!y\n- !!z', '@a\nx\n@b\n- 件名 | ' + '札' * 20):
+            with self.assertRaises(ValueError, msg=code):
+                fig.screen(code)
+
+    def test_grid_rejects_two_cells_on_a_line(self):
+        with self.assertRaises(ValueError):
+            fig.grid('a | 済 | b | 未')
+
     def test_compare_reads_pipe_as_before_after(self):
         compare = fig.compare('条件 | 何でも | !同じ要素だけ\nid | 新しい id | 渡した id')
         self.assertNotIn('|', re.sub(r'<[^>]+>', '', compare))

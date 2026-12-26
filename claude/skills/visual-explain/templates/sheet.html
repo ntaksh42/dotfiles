@@ -32,7 +32,7 @@ a{color:var(--ag-link)}
 code{font-family:'IBM Plex Mono',Consolas,Menlo,monospace;font-size:.9em}
 .meta{font-family:'IBM Plex Mono',Consolas,monospace;font-size:11.5px;color:var(--ag-muted);letter-spacing:.04em}
 .meta.foot{margin-top:28px;opacity:.8}
-h1{font-size:28px;line-height:1.45;font-weight:700;margin:10px 0 14px;letter-spacing:.005em;text-wrap:balance}
+h1{font-size:28px;line-height:1.45;font-weight:700;margin:10px 0 14px;letter-spacing:.005em;text-wrap:balance;word-break:auto-phrase}
 /* 状態の語はタイトルの上に独立した行で置く。帯と同じ色で、文字でも状態を言う */
 .state{display:flex;width:fit-content;align-items:center;gap:7px;font-size:13px;font-weight:700;line-height:1;padding:6px 12px 6px 10px;border-radius:4px;margin:0 0 10px;white-space:nowrap;background:var(--ag-dim);color:var(--ag-muted);letter-spacing:.04em}
 .state::before{content:"";width:8px;height:8px;border-radius:2px;background:currentColor}
@@ -100,7 +100,25 @@ svg .frame rect,svg .frame line{stroke:var(--ag-line)}
 svg circle.dot{fill:var(--ag-muted);stroke:none}
 svg a.src{cursor:pointer}
 svg a.src:hover rect{stroke-width:2.5}
-svg .key .bar{fill:var(--ag-red)}
+/* 画面の略図 (screen) */
+svg .ui-title{font-weight:700}
+svg .ui-text,svg .ui-code{font-size:13px}
+svg .ui-code{font-family:'IBM Plex Mono',Consolas,monospace;white-space:pre}
+svg .ui-note{font-size:12px;fill:var(--ag-muted)}
+svg .ui-tag{font-size:12px;font-weight:700}
+svg .ui-window rect{fill:var(--ag-paper)}
+svg .ui-window line,svg .ui-rule,svg .ui rect{stroke:var(--ag-line)}
+svg .ui-window circle{fill:var(--ag-line);stroke:none}
+svg .ui-button rect{fill:var(--ag-link);stroke:none}
+svg .ui-button text{fill:var(--ag-paper);font-weight:700}
+svg .ui-off rect{fill:var(--ag-line);stroke:none}
+svg .ui-off text{fill:var(--ag-muted)}
+svg .ui-cursor{fill:var(--ag-ink);stroke:var(--ag-paper);stroke-width:1.5}
+svg .ui-click{font-weight:700;paint-order:stroke;stroke:var(--ag-paper);stroke-width:4px}
+svg .key .bar{fill:var(--ag-red);stroke:none}
+svg .old .bar{fill:var(--ag-line);stroke:none}
+svg .after .bar{stroke:none}
+svg .changed .bar{fill:var(--ag-green);stroke:none}
 .decision{border:1px solid var(--ag-amber-dot);border-left-width:5px;background:var(--ag-amber-bg);border-radius:4px 8px 8px 4px;padding:12px 16px 10px;margin:22px 0 8px}
 .decision h3{font-size:17px;margin:0 0 8px}
 .decision h3::before{content:"要判断";display:block;font-size:12px;font-weight:700;color:var(--ag-amber);margin-bottom:2px}
@@ -113,6 +131,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.6;margin:
 th,td{padding:7px 8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--ag-line);overflow-wrap:anywhere}
 thead th{font-size:11.5px;color:var(--ag-muted);font-weight:600;letter-spacing:.06em;border-bottom:1.5px solid var(--ag-ink)}
 tbody th{font-weight:700}
+th.nw,td.nw{white-space:nowrap}
 td p{margin:0}
 .tag{display:inline-block;font-size:11px;font-weight:700;padding:0 7px;border-radius:4px;margin-bottom:2px;background:var(--ag-dim);color:var(--ag-muted)}
 .tag.priority{background:var(--ag-red-bg);color:var(--ag-red)}
@@ -229,6 +248,8 @@ button.copy{font:inherit;font-size:11.5px;line-height:1.4;padding:2px 9px;border
 button.copy:hover{color:var(--ag-ink);border-color:var(--ag-muted)}
 pre{position:relative}
 pre .code-copy,.fig-copy{position:absolute;top:6px;right:6px;opacity:.55}
+/* 図の見出しに重なるので、触れるまで出さない。指で触れる端末では常に出す */
+@media (hover:hover){.fig-copy{opacity:0}}
 .figure:hover .fig-copy,.lead:hover .fig-copy,.fig-copy:focus-visible{opacity:1}
 pre:hover .code-copy{opacity:1}
 pre.diff{font-size:13.5px;line-height:1.65}

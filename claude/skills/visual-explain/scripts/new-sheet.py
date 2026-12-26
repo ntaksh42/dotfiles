@@ -42,6 +42,9 @@ BULLET_SHOWN = json.loads((SKILL_DIR / 'limits.json').read_text(encoding='utf-8'
 PEEK_AROUND = 3      # 根拠の小窓に出す、指した行の前後の行数
 PEEK_LINES = 30      # 小窓 1 つの行数の上限
 PEEK_COLS = 200      # 小窓の 1 行の文字数の上限
+SOURCE_SHOWN = 32    # `path:行` のリンクは、この字数を超えたらファイル名だけ見せる
+NARROW_CELL = 8      # 表の列は、どのセルもこの字数以内なら折り返さない (番号や件数の列が縦に割れるのを防ぐ)
+NARROW_TOTAL = 24    # 折り返さない列の字数の合計の上限 (狭い画面で表がはみ出さないように)
 TABLE_FOLD = 15      # 自由な節の表は、データ行がこの数を超えたら残りを畳む
 STATES = {'要判断': 'ask', '要対応': 'act', '未完了': 'act', '対応不要': ''}
 
@@ -146,8 +149,11 @@ def source_link(token: str):
     uri = source_uri(token)
     if not uri:
         return None
-    return (f'<a class="src" href="{html.escape(uri)}" data-src="{html.escape(token.strip())}" title="エディタで開く">'
-            f'<code>{html.escape(token.strip(), quote=False)}</code></a>')
+    full = token.strip()
+    # 長いパスは表の列を押し広げて折り返すので、ファイル名だけ見せる。全体は title と小窓に出る
+    shown = full if len(full) <= SOURCE_SHOWN else re.split(r'[\\/]', full)[-1]
+    return (f'<a class="src" href="{html.escape(uri)}" data-src="{html.escape(full)}" title="{html.escape(full)} をエディタで開く">'
+            f'<code>{html.escape(shown, quote=False)}</code></a>')
 
 
 def source_excerpt(token: str):
@@ -322,11 +328,19 @@ def render_table(rows):
     if not data:
         return ''
     header, body = split_row(data[0]), [split_row(r) for r in data[1:]]
-    thead = '<tr>' + ''.join(f'<th>{inline(c)}</th>' for c in header) + '</tr>'
-    trs = []
     for cells in body:
         cells += [''] * (len(header) - len(cells))  # 足りないセルを埋めて列をずらさない
-        trs.append('<tr>' + ''.join(f'<td>{inline(c)}</td>' for c in cells) + '</tr>')
+    narrow, used = set(), 0
+    for i in range(len(header)):
+        longest = max(CHECK.visible_len(inline(r[i])) for r in [header, *body])
+        if longest <= NARROW_CELL and used + longest <= NARROW_TOTAL:
+            narrow.add(i)
+            used += longest
+
+    def cell(tag, i, text):
+        return f'<{tag} class="nw">{inline(text)}</{tag}>' if i in narrow else f'<{tag}>{inline(text)}</{tag}>'
+    thead = '<tr>' + ''.join(cell('th', i, c) for i, c in enumerate(header)) + '</tr>'
+    trs = ['<tr>' + ''.join(cell('td', i, c) for i, c in enumerate(cells)) + '</tr>' for cells in body]
 
     def table(part):
         return f'<table><thead>{thead}</thead><tbody>\n' + '\n'.join(part) + '\n</tbody></table>'
@@ -463,6 +477,15 @@ def render_blocks(lines):
 
 
 # ---- 決まった節 --------------------------------------------------------------
+
+def unescape_fences(src: str) -> str:
+    """シェルへ渡すときに付いたバッククォート前のバックスラッシュを外す。
+
+    正しいフェンスが 1 つでもあれば、引用した文字とみなして触らない。
+    """
+    escaped = re.search(r'^\s*(?:\\`){3}', src, flags=re.M) and not re.search(r'^\s*```', src, flags=re.M)
+    return src.replace('\\`', '`') if escaped else src
+
 
 def split_sections(src: str):
     """フェンス (```) の中を壊さずに、## 見出しで区切る。返り値は (見出し, 行の配列) の列。"""
@@ -693,7 +716,7 @@ def fits_pair(block: str) -> bool:
         box = re.search(r'viewBox="[\d.-]+ [\d.-]+ ([\d.]+)', svgs[0])
         if not box or float(box.group(1)) > PAIR_FIGURE:
             return False
-    elif tables[0].count('<tr>') > PAIR_TABLE[0] or tables[0].count('<th>') > PAIR_TABLE[1]:
+    elif tables[0].count('<tr>') > PAIR_TABLE[0] or len(re.findall(r'<th[ >]', tables[0])) > PAIR_TABLE[1]:
         return False
     text = re.sub(r'<(svg|table|details|button)\b.*?</\1>', '', content, flags=re.DOTALL)
     return CHECK.visible_len(text) <= PAIR_TEXT
@@ -720,13 +743,13 @@ def render_body(src: str, prev=None, ctx=None):
     """
     ctx = ctx if ctx is not None else {}
     ctx['prev'] = prev
-    sections = split_sections(src)
+    sections = split_sections(unescape_fences(src))
     body, concl = render_head(sections[0][1])
     head_len = len(body)
     decisions = []
     toc = []
     n_dec = sum(1 for t, _ in sections[1:] if t.startswith('要判断'))
-    seen = 0
+    seen = free = 0
     for n, (title, lines) in enumerate(sections[1:], 1):
         sid = f'sec-{n}'
         if title.startswith('要判断'):
@@ -745,7 +768,13 @@ def render_body(src: str, prev=None, ctx=None):
             text = '\n'.join(lines).strip('\n')
             part = f'<details><summary>{inline(summary)}</summary><pre>{html.escape(text, quote=False)}</pre></details>'
         else:  # 自由な節: 普通の Markdown として描く
-            part = f'<h2 class="sec">{inline(title)}</h2>\n<div class="content">\n{render_blocks(lines)}\n</div>'
+            content = f'<div class="content">\n{render_blocks(lines)}\n</div>'
+            free += 1
+            # 決めてもらうシートでは、判断の材料になる最初の節と図のある節だけを開いておく
+            if n_dec and free > 1 and not re.search(r'<svg\b|class="mermaid"', content):
+                part = fold(inline(title), content)
+            else:
+                part = f'<h2 class="sec">{inline(title)}</h2>\n{content}'
         (decisions if title.startswith('要判断') else body).append(f'<div class="block" id="{sid}">\n{part}\n</div>')
         toc.append((sid, title))
         if part.startswith('<div class="lanes"'):
@@ -778,6 +807,7 @@ FIGURE_CUES = [
 
 def suggest_figure(src: str):
     """図が 1 枚も無い本文に、図で見せられそうな内容があれば 1 つだけ知らせる。描き方は指定しない。"""
+    src = unescape_fences(src)
     if FIGURE_FENCE.search(src):
         return None
     prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
@@ -1127,8 +1157,11 @@ def report_data(ctx, layout, kind, sid):
 
 
 def jump_bar(ctx, layout):
-    """詳細の形で、要判断と優先の項目の数を上に留めて出し、押すと最初のものへ飛べるようにする。"""
-    if layout != 'detail':
+    """詳細の形で、要判断と優先の項目の数を上に留めて出し、押すと最初のものへ飛べるようにする。
+
+    行き先が 1 つだけなら出さない (タイトルの「要判断 1 件」の繰り返しになる)。
+    """
+    if layout != 'detail' or ctx.get('decisions', 0) + sum(it['label'] == '優先' for it in ctx.get('items', [])) < 2:
         return ''
     links = []
     if ctx.get('decisions'):
@@ -1325,13 +1358,19 @@ def main():
     except (OSError, UnicodeDecodeError) as e:
         say(f'new-sheet: 本文を読めない — {e}')
         sys.exit(2)
+    retry = ''
+    if a.source == '-':  # 直すときに全文を渡し直さずに済むよう、本文を残す
+        kept_src = Path(tempfile.gettempdir()) / 'report-sheets' / 'src' / (scratch_path(a.name).stem + '.md')
+        kept_src.parent.mkdir(parents=True, exist_ok=True)
+        kept_src.write_bytes(src.encode('utf-8'))   # 改行を変換させない (CRLF が二重になる)
+        retry = f'  本文 {kept_src}  (全文を書き直さず、該当行だけ Edit し、- の代わりにこのパスを渡す)'
     base = Path(os.path.expanduser(read_config()['base_dir']))
     prev = load_previous(a.out, a.name, base)
     ctx = {}
     try:
         body, concl, toc, words = render_body(src, prev, ctx)
     except InputError as e:
-        say(f'new-sheet: 書式の誤り — {e}\n  書式は references/sheet-input.md')
+        say(f'new-sheet: 書式の誤り — {e}\n  書式は references/sheet-input.md' + (f'\n{retry}' if retry else ''))
         sys.exit(2)
     layout, kind = choose_layout(body), (a.kind or infer_kind(words))
     paths = plan_paths(layout, kind, a.out, a.name, a.save)
@@ -1356,7 +1395,7 @@ def main():
     if not errors and not a.no_render:
         try:
             render_warns, shots, skipped = load_module('sheet_render_check', RENDER_CHECK).check(
-                paths[0], need_shots=(layout == 'detail'))
+                paths[0], need_shots=False)
         except OSError as exc:
             skipped = f'ブラウザの起動・描画・後片付けでエラーが発生した ({exc})'
         warns = warns + render_warns
@@ -1376,12 +1415,11 @@ def main():
         title = html.unescape(page.split('<title>')[1].split('</title>')[0]).replace('"', '')
         out.append(f'  会話に貼る行: ::orca-visual{{file="{shown.name}" title="{title}"}}')
     out += [f'  NG  {e}' for e in errors] + [f'  ??  {w}' for w in warns]
+    if retry and (errors or warns):
+        out.append(retry)
     if render_warns:
         out += [f'  画面 {p}  (Read で見て確かめる)' for p in shots]
-    if layout == 'detail' and shots and not errors:
-        # 詳細は読み手が多くの時間を使うので、最初の画面だけで結論が伝わるかを文脈の無い読み手で試す
-        out.append(f'  5 秒テスト: {shots[0]} を references/five-second-test.md の手順でサブエージェントに見せる')
-    elif skipped and not a.no_render:
+    if skipped and not a.no_render:
         out.append(f'  描画検査を省いた: {skipped} — 見た目は未検証')
     if not errors and not warns and not skipped:
         out.append('  OK  不備なし')
