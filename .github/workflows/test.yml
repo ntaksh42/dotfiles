@@ -18,51 +18,19 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File tools/Test-PluginVersionBump.ps1 -Base "origin/${{ github.base_ref }}"
 
-      - name: Plugin version bump check test
-        shell: pwsh
-        run: pwsh -NoProfile -File tools/tests/Test-PluginVersionBump.ps1
-
-      - name: PowerShell tests
-        shell: pwsh
-        run: pwsh -NoProfile -File app-settings/pwsh/tests/Invoke-AllTests.ps1
-
-      - name: Install-AgentInstructions test
-        shell: pwsh
-        run: pwsh -NoProfile -File tools/tests/Test-InstallAgentInstructions.ps1
-
-      - name: Renamed skill cleanup test
-        shell: pwsh
-        run: pwsh -NoProfile -File tools/tests/Test-RenamedSkillCleanup.ps1
-
-      - name: Hook installer tests
-        shell: pwsh
-        run: pwsh -NoProfile -File tools/tests/Test-HookInstallers.ps1
-
-      - name: Codex statusline tests
-        shell: pwsh
-        run: pwsh -NoProfile -File app-settings/codex-statusline/tests/Test-Statusline.ps1
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: japanese tests
-        run: |
-          pip install pytest
-          python -m pytest -q claude/skills/japanese/tests
-
-      - name: visual-explain tests
-        run: python -m pytest -q claude/skills/visual-explain/tests
 
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: settings hook tests
-        run: node --test "claude/hooks/*.test.mjs"
-
-      - name: Mod tests
-        shell: pwsh
+      - name: Install test tools
         run: |
+          pip install pytest
           npm install -g @anthropic-ai/claude-code
-          pwsh -NoProfile -File tools/Test-ClaudeMods.ps1
+
+      - name: Tests
+        shell: pwsh
+        run: pwsh -NoProfile -File tools/Test-Changes.ps1 -All

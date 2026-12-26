@@ -122,16 +122,22 @@ def check(path, need_shots=True):
                 p.kill()
                 p.wait()
                 outs.append(b'')
-        data = measured(outs[0])
-        if data is None:
+
+        def measure(out, size, profile):
+            data = measured(out)
+            if data is not None:
+                return data
             # 初回の起動が遅いと、測る前に DOM が書き出されることがある。1 回だけ測り直す
-            p = launch(browser, PHONE, ['--virtual-time-budget=6000', '--dump-dom'], url + '#render-check', f'{tmp}/d')
+            p = launch(browser, size, ['--virtual-time-budget=6000', '--dump-dom'], url + '#render-check', profile)
             try:
-                data = measured(p.communicate(timeout=TIMEOUT)[0])
+                return measured(p.communicate(timeout=TIMEOUT)[0])
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-        wide = measured(outs[1]) if has_figure else None
+                return None
+
+        data = measure(outs[0], PHONE, f'{tmp}/d')
+        wide = measure(outs[1], DESKTOP, f'{tmp}/f') if has_figure else None
         warns = []
         if data is not None:
             warns = [

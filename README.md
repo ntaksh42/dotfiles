@@ -28,8 +28,8 @@ Git の短縮名は `app-settings/git/.gitconfig` の `[alias]` に寄せてあ�
 実行前に確認を取る・複数リポジトリをまとめる、といった git alias では書けないものだけを置いています。
 `git-help` は両方をまとめて一覧表示します。
 
-検証は `pwsh -NoProfile -File app-settings/pwsh/tests/Invoke-AllTests.ps1` で全テストファイルを一括実行します（個別実行は各 `Test-*.ps1`）。
-main への push と PR では、GitHub Actions（`.github/workflows/test.yml`）が同じテストと japanese のテストを実行します。
+検証は `pwsh -NoProfile -File tools/Test-Changes.ps1` で、変更したファイルに関係するテストだけを並列に実行します（`-All` で全部、個別実行は各 `Test-*.ps1`）。
+main への push と PR では、GitHub Actions（`.github/workflows/test.yml`）が `-All` で全部を実行します。
 
 ## 一部の端末だけに入れるアプリ
 
