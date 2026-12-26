@@ -49,10 +49,8 @@ Test-DotfilesDeployment   # 配置済みのプロファイル・共通ルール�
 # 手元のクローンから個別に配置する。tools/Install-*.ps1 の先頭に、それぞれの用途と引数を書いてある
 pwsh -NoProfile -File tools/Install-AgentInstructions.ps1
 
-# テスト（CI と同じ。一覧は .github/workflows/test.yml）
-node --test "claude/hooks/*.test.mjs"
-pwsh -NoProfile -File app-settings/pwsh/tests/Invoke-AllTests.ps1
-pwsh -File tools/Test-ClaudeMods.ps1
+# テスト。変更したファイルに関係するものだけを選んで並列に実行する。CI は -All で全部を実行する
+pwsh -NoProfile -File tools/Test-Changes.ps1
 
 # スキルの発火の eval。手順と最小セットは claude/skills/evals/README.md
 claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag should-trigger --tag near-miss
@@ -65,6 +63,7 @@ claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag sho
 
 ## 開発規約
 
+- テストを追加したら `tools/Test-Changes.ps1` の一覧に載っているか `-All -List` で確かめる
 - hook を追加したら `claude/hooks/` に置き、`tools/Install-*Hook*.ps1` で settings.json に登録する
 - スキルはサブディレクトリ形式（`SKILL.md` + `references/`）を使用する
 - plugin の中身を変えたら `plugin.json` の `version` を上げる（PR の CI で `tools/Test-PluginVersionBump.ps1` が確かめる）
@@ -75,6 +74,6 @@ claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag sho
 
 ## モデルの使い分け
 
-- **多数のファイルにわたり、切り離せる定型作業は Sonnet サブエージェントに移譲する。** 一括リネーム、フォーマット適用、import 整理など、判断をほぼ伴わず手順が確定した作業は、`Agent` ツールで model=sonnet のサブエージェントに委譲する。数回のツール呼び出しで済む変更はメインで行う。
-- 設計判断・トレードオフの検討・あいまいな要件の解釈・レビューが必要な変更は移譲せず、メインで対応する。
-- 移譲する際は、対象ファイル・期待結果・完了条件を明示し、結果を受け取ったら差分を確認する。
+- 多数のファイルにわたり、手順が確定した定型作業（一括リネーム、import 整理など）は、model=sonnet のサブエージェントに渡すと費用とメインの文脈を節約できる。渡すかどうかは、説明と差分の確認にかかる手間と比べて決める。
+- 設計判断、あいまいな要件の解釈、レビューが必要な変更はメインで行う。
+- 渡すときは、対象ファイル・期待結果・完了条件を書き、結果は差分で確認する。
