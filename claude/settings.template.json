@@ -145,6 +145,7 @@
     "wrap-api-as-plugin": "user-invocable-only",
     "anthropic-skills:android-widget-builder": "user-invocable-only",
     "anthropic-skills:iphone-widget-builder": "user-invocable-only",
+    "plan-and-delegate": "user-invocable-only",
     "harness": "name-only",
     "desktop-operation": "on",
     "anthropic-skills:algorithmic-art": "user-invocable-only",
