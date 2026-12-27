@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 372" width="820" height="372" role="img" font-family="'Segoe UI','Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif" font-size="14" fill="#1f2937">
+  <title>Inbox の返信欄を、入力するまで 1 行に畳む</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+  </defs>
+  <rect width="820" height="372" rx="10" fill="#ffffff"/>
+
+  <!-- 変更前 -->
+  <rect x="12" y="12" width="390" height="348" rx="8" fill="#f1f5f9" stroke="#f1f5f9" stroke-width="1"/>
+  <rect x="24" y="24" width="64" height="26" rx="5" fill="#475569" stroke="#475569" stroke-width="1"/>
+  <text x="56" y="42" fill="#ffffff" font-weight="700" text-anchor="middle">変更前</text>
+  <text x="100" y="43" font-size="15" fill="#475569" font-weight="700">返信欄が会話の領域を狭める</text>
+  <rect x="24" y="62" width="366" height="286" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <path d="M24 92h366" stroke="#cbd5e1"/>
+  <text x="36" y="82" font-size="13" font-weight="700">!42 Add search dashboard</text>
+  <rect x="36" y="102" width="342" height="50" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="46" y="122" font-size="12" fill="#475569" font-weight="700">Reviewer A</text>
+  <text x="46" y="142" font-size="13">Could you add a test for this?</text>
+  <rect x="36" y="164" width="342" height="172" rx="6" fill="#ffffff" stroke="#475569" stroke-width="3"/>
+  <text x="50" y="188" font-size="13" fill="#475569">Reply…</text>
+  <rect x="302" y="300" width="64" height="26" rx="4" fill="#e2e8f0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="334" y="318" font-size="13" fill="#475569" text-anchor="middle">Reply</text>
+  <text x="207" y="250" font-size="13" fill="#475569" font-weight="700" text-anchor="middle">使わないときも約 4 行ぶんを占める</text>
+
+  <!-- 変更後 -->
+  <rect x="418" y="12" width="390" height="348" rx="8" fill="#eef5fc" stroke="#eef5fc" stroke-width="1"/>
+  <rect x="430" y="24" width="64" height="26" rx="5" fill="#1369c4" stroke="#1369c4" stroke-width="1"/>
+  <text x="462" y="42" fill="#ffffff" font-weight="700" text-anchor="middle">変更後</text>
+  <text x="506" y="43" font-size="15" fill="#1369c4" font-weight="700">1 行に畳み、会話を広く見せる</text>
+  <rect x="430" y="62" width="366" height="286" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <path d="M430 92h366" stroke="#cbd5e1"/>
+  <text x="442" y="82" font-size="13" font-weight="700">!42 Add search dashboard</text>
+  <rect x="442" y="102" width="342" height="50" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="452" y="122" font-size="12" fill="#475569" font-weight="700">Reviewer A</text>
+  <text x="452" y="142" font-size="13">Could you add a test for this?</text>
+  <rect x="442" y="162" width="342" height="50" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="452" y="182" font-size="12" fill="#475569" font-weight="700">Reviewer B</text>
+  <text x="452" y="202" font-size="13">The empty state looks good.</text>
+  <rect x="442" y="222" width="342" height="50" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="452" y="242" font-size="12" fill="#475569" font-weight="700">Reviewer A</text>
+  <text x="452" y="262" font-size="13">Please check the long title too.</text>
+  <rect x="442" y="296" width="342" height="38" rx="6" fill="#ffffff" stroke="#1369c4" stroke-width="3"/>
+  <text x="456" y="320" font-size="13" fill="#475569">Reply…</text>
+  <text x="680" y="320" font-size="13" fill="#1369c4" font-weight="700" text-anchor="middle">クリックか M で開く</text>
+</svg>

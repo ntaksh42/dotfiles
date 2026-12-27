@@ -3,6 +3,7 @@
   "description": "Local evaluation of the standalone dotfiles skills.",
   "skills": [
     "./harness",
+    "./impl",
     "./japanese",
     "./plan-and-delegate",
     "./visual-explain",

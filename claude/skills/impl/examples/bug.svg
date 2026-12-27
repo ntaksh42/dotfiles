@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 364" width="820" height="364" role="img" font-family="'Segoe UI','Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif" font-size="14" fill="#1f2937">
+  <title>完了した PR が一覧に残る原因と修正</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+  </defs>
+  <rect width="820" height="364" rx="10" fill="#ffffff"/>
+
+  <!-- 原因 -->
+  <rect x="12" y="12" width="796" height="164" rx="8" fill="#fdf1f1" stroke="#fdf1f1" stroke-width="1"/>
+  <rect x="24" y="26" width="64" height="26" rx="5" fill="#b31d1d" stroke="#b31d1d" stroke-width="1"/>
+  <text x="56" y="44" fill="#ffffff" font-weight="700" text-anchor="middle">原因</text>
+  <text x="100" y="45" font-size="16" fill="#b31d1d" font-weight="700">操作しても、一覧用のキャッシュが古いまま残る</text>
+  <rect x="24" y="68" width="172" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="110" y="92" font-size="12" fill="#475569" text-anchor="middle">操作</text>
+  <text x="110" y="117" font-size="15" font-weight="700" text-anchor="middle">Complete</text>
+  <text x="110" y="142" font-size="13" fill="#475569" text-anchor="middle">PR を完了する</text>
+  <rect x="224" y="68" width="172" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="310" y="92" font-size="12" fill="#475569" text-anchor="middle">Azure DevOps</text>
+  <text x="310" y="117" font-size="15" font-weight="700" text-anchor="middle">completed</text>
+  <text x="310" y="142" font-size="13" fill="#475569" text-anchor="middle">状態は変わる</text>
+  <path d="M200 114L220 114" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="424" y="68" width="172" height="92" rx="6" fill="#ffffff" stroke="#b31d1d" stroke-width="3"/>
+  <text x="510" y="92" font-size="12" fill="#475569" text-anchor="middle">一覧用のキャッシュ</text>
+  <text x="510" y="117" font-size="15" fill="#b31d1d" font-weight="700" text-anchor="middle">active のまま</text>
+  <text x="510" y="142" font-size="13" fill="#b31d1d" text-anchor="middle">更新していない</text>
+  <path d="M400 114L420 114" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="624" y="68" width="172" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="710" y="92" font-size="12" fill="#475569" text-anchor="middle">My Pull Requests</text>
+  <text x="710" y="117" font-size="15" font-weight="700" text-anchor="middle">一覧に残る</text>
+  <text x="710" y="142" font-size="13" fill="#475569" text-anchor="middle">完了した PR が見える</text>
+  <path d="M600 114L620 114" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 修正 -->
+  <rect x="12" y="188" width="796" height="164" rx="8" fill="#edf7f1" stroke="#edf7f1" stroke-width="1"/>
+  <rect x="24" y="202" width="64" height="26" rx="5" fill="#13723a" stroke="#13723a" stroke-width="1"/>
+  <text x="56" y="220" fill="#ffffff" font-weight="700" text-anchor="middle">修正</text>
+  <text x="100" y="221" font-size="16" fill="#13723a" font-weight="700">操作が成功したら、その PR をキャッシュから消す</text>
+  <rect x="24" y="244" width="172" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="110" y="268" font-size="12" fill="#475569" text-anchor="middle">操作</text>
+  <text x="110" y="293" font-size="15" font-weight="700" text-anchor="middle">Complete</text>
+  <text x="110" y="318" font-size="13" fill="#475569" text-anchor="middle">PR を完了する</text>
+  <rect x="224" y="244" width="172" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="310" y="268" font-size="12" fill="#475569" text-anchor="middle">Azure DevOps</text>
+  <text x="310" y="293" font-size="15" font-weight="700" text-anchor="middle">completed</text>
+  <text x="310" y="318" font-size="13" fill="#475569" text-anchor="middle">状態は変わる</text>
+  <path d="M200 290L220 290" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="424" y="244" width="172" height="92" rx="6" fill="#ffffff" stroke="#13723a" stroke-width="3"/>
+  <text x="510" y="268" font-size="12" fill="#475569" text-anchor="middle">一覧用のキャッシュ</text>
+  <text x="510" y="293" font-size="15" fill="#13723a" font-weight="700" text-anchor="middle">行を削除</text>
+  <text x="510" y="318" font-size="13" fill="#13723a" text-anchor="middle">成功した直後に消す</text>
+  <path d="M400 290L420 290" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="624" y="244" width="172" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="710" y="268" font-size="12" fill="#475569" text-anchor="middle">My Pull Requests</text>
+  <text x="710" y="293" font-size="15" font-weight="700" text-anchor="middle">一覧から消える</text>
+  <text x="710" y="318" font-size="13" fill="#475569" text-anchor="middle">次の同期を待たない</text>
+  <path d="M600 290L620 290" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+</svg>

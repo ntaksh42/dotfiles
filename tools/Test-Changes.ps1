@@ -29,6 +29,7 @@ $checks = @(
     @{ Name = 'codex-statusline'; Paths = '^app-settings/codex-statusline/|^tools/Install-CodexStatusline'; File = $pwsh; Args = '-NoProfile', '-File', 'app-settings/codex-statusline/tests/Test-Statusline.ps1' }
     @{ Name = 'hooks'; Paths = '^claude/(hooks|mods)/|^claude/CLAUDE\.global\.md$|^claude/skills/visual-explain/limits\.json$'; File = 'node'; Args = '--test', 'claude/hooks/*.test.mjs' }
     @{ Name = 'mods'; Paths = '^claude/mods/|^\.claude-plugin/|^tools/Test-ClaudeMods'; File = $pwsh; Args = '-NoProfile', '-File', 'tools/Test-ClaudeMods.ps1' }
+    @{ Name = 'impl'; Paths = '^claude/skills/impl/'; File = 'node'; Args = '--test', 'claude/skills/impl/tests/*.test.mjs' }
     @{ Name = 'japanese'; Paths = '^claude/skills/japanese/'; File = 'python'; Args = '-m', 'pytest', '-q', 'claude/skills/japanese/tests' }
 )
 
