@@ -71,7 +71,7 @@ $script:ProfileHelp = [ordered]@{
     )
     'Codex'                 = @(
         @{ Cmd = 'cx'; Desc = 'codex 素の起動（config.toml の既定に従う）' }
-        @{ Cmd = 'cxr'; Desc = '読み取り専用で起動（調査・コードリーディング向け）' }
+        @{ Cmd = 'cxr'; Desc = '読み取り専用で起動（承認を求めるかはモデルが判断）' }
         @{ Cmd = 'cxa'; Desc = '承認なしで自動実行（サンドボックス内に限定）' }
         @{ Cmd = 'cxh'; Desc = '推論強度 high で起動（設計判断・難しいデバッグ）' }
         @{ Cmd = 'cxrev'; Desc = 'コードレビューを実行 (codex review)' }

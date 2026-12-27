@@ -1047,7 +1047,7 @@ try {
     $script:codexCalls = [System.Collections.Generic.List[object]]::new()
     function codex { $script:codexCalls.Add(@($args)) }
     foreach ($row in @(
-            @{ Fn = 'cxr'; Fixed = '-s|read-only|-a|untrusted' }
+            @{ Fn = 'cxr'; Fixed = '-s|read-only|-a|on-request' }
             @{ Fn = 'cxa'; Fixed = '-a|never|-s|workspace-write' }
             @{ Fn = 'cxh'; Fixed = '-c|model_reasoning_effort=high' }
             @{ Fn = 'cxrev'; Fixed = 'review' }
