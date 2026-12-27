@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 364" width="820" height="364" role="img" font-family="'Segoe UI','Yu Gothic UI','Hiragino Sans','Noto Sans JP',sans-serif" font-size="14" fill="#1f2937">
+  <title>レビュー基準の置き場所を、共通の skill フォルダから DevDeck 専用の場所へ移す</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+  </defs>
+  <rect width="820" height="364" rx="10" fill="#ffffff"/>
+
+  <!-- 変更前 -->
+  <rect x="12" y="12" width="796" height="164" rx="8" fill="#f1f5f9" stroke="#f1f5f9" stroke-width="1"/>
+  <rect x="24" y="26" width="64" height="26" rx="5" fill="#475569" stroke="#475569" stroke-width="1"/>
+  <text x="56" y="44" fill="#ffffff" font-weight="700" text-anchor="middle">変更前</text>
+  <text x="100" y="45" font-size="16" fill="#475569" font-weight="700">共通の場所に置くので、無関係な作業にも出る</text>
+  <rect x="24" y="68" width="238" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="143" y="92" font-size="12" fill="#475569" text-anchor="middle">起動時</text>
+  <text x="143" y="117" font-size="15" font-weight="700" text-anchor="middle">DevDeck</text>
+  <text x="143" y="142" font-size="13" fill="#475569" text-anchor="middle">手順書を書き出す</text>
+  <rect x="291" y="68" width="238" height="92" rx="6" fill="#ffffff" stroke="#475569" stroke-width="3"/>
+  <text x="410" y="92" font-size="12" fill="#475569" text-anchor="middle">置き場所</text>
+  <text x="410" y="117" font-size="15" fill="#475569" font-weight="700" text-anchor="middle">共通の skill フォルダ</text>
+  <text x="410" y="142" font-size="13" fill="#475569" text-anchor="middle">すべてのエージェントが読む</text>
+  <path d="M266 114L287 114" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="558" y="68" width="238" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="677" y="92" font-size="12" fill="#475569" text-anchor="middle">見える範囲</text>
+  <text x="677" y="117" font-size="15" font-weight="700" text-anchor="middle">すべてのセッション</text>
+  <text x="677" y="142" font-size="13" fill="#475569" text-anchor="middle">DevDeck 以外の作業にも出る</text>
+  <path d="M533 114L554 114" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 変更後 -->
+  <rect x="12" y="188" width="796" height="164" rx="8" fill="#eef5fc" stroke="#eef5fc" stroke-width="1"/>
+  <rect x="24" y="202" width="64" height="26" rx="5" fill="#1369c4" stroke="#1369c4" stroke-width="1"/>
+  <text x="56" y="220" fill="#ffffff" font-weight="700" text-anchor="middle">変更後</text>
+  <text x="100" y="221" font-size="16" fill="#1369c4" font-weight="700">DevDeck の場所に置き、必要な作業だけが読む</text>
+  <rect x="24" y="244" width="238" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="143" y="268" font-size="12" fill="#475569" text-anchor="middle">起動時</text>
+  <text x="143" y="293" font-size="15" font-weight="700" text-anchor="middle">DevDeck</text>
+  <text x="143" y="318" font-size="13" fill="#475569" text-anchor="middle">古い skill は片付ける</text>
+  <rect x="291" y="244" width="238" height="92" rx="6" fill="#ffffff" stroke="#1369c4" stroke-width="3"/>
+  <text x="410" y="268" font-size="12" fill="#475569" text-anchor="middle">置き場所</text>
+  <text x="410" y="293" font-size="15" fill="#1369c4" font-weight="700" text-anchor="middle">agent-notes フォルダ</text>
+  <text x="410" y="318" font-size="13" fill="#1369c4" text-anchor="middle">review-guide.md</text>
+  <path d="M266 290L287 290" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="558" y="244" width="238" height="92" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="677" y="268" font-size="12" fill="#475569" text-anchor="middle">見える範囲</text>
+  <text x="677" y="293" font-size="15" font-weight="700" text-anchor="middle">DevDeck が頼む作業だけ</text>
+  <text x="677" y="318" font-size="13" fill="#475569" text-anchor="middle">自動レビュー、Home の worker</text>
+  <path d="M533 290L554 290" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+</svg>
