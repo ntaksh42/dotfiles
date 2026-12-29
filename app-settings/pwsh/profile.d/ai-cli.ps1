@@ -62,7 +62,7 @@ function codex {
     }
     & $wrapper @args
 }
-function cxr{ codex -s read-only -a untrusted @args }
+function cxr{ codex -s read-only -a on-request @args }
 function cxa { codex -a never -s workspace-write @args }
 function cxh { codex -c model_reasoning_effort="high" @args }
 function cxrev { codex review @args }
