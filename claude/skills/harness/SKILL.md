@@ -87,7 +87,7 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 | 直すもの | 使う公式手段 |
 |---|---|
-| 使っていない skill を一覧から外す | `skillOverrides`（`references/skill-prune.md`） |
+| 使っていない skill を一覧から外す | Claude: `skillOverrides`（`references/skill-prune.md`）。Codex: スキルの `agents/openai.yaml` に `policy.allow_implicit_invocation: false` |
 | Claude の settings / hooks / 権限 | `update-config` スキル。恒久化するなら `settings.template.json` か `claude/hooks/` の hook に反映する |
 | skill の新規作成・改善 | Claude: `skill-creator`。Codex: `$skill-creator` |
 | Claude の資産を Codex へ移す | Codex の `migrate-to-codex` スキル（`$skill-installer` で導入）。Claude 側のファイルは触らない |

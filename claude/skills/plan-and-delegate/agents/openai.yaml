@@ -1,0 +1,3 @@
+# Codex 用。Claude Code の skillOverrides（user-invocable-only）と揃え、$plan-and-delegate と書いたときだけ使わせる
+policy:
+  allow_implicit_invocation: false

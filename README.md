@@ -76,6 +76,11 @@ notepad ~/.gitconfig.local
 に退避します。従来の Codex 側から Claude 側への個別リンクも移行できます。
 無関係な場所へのリンクがある場合は、変更前にエラーにして手動解決を求めます。
 
+Codex は既定でスキル名とパスしかモデルに渡さず、用途が分からないため、スキルを自分から選びにくくなります。
+`Install-DevTools` は `tools/Install-CodexSkillSettings.ps1` で `features.omit_skill_descriptions = false` を設定し、
+説明も渡します。Codex に自動で使わせないスキルは、`agents/openai.yaml` に
+`policy.allow_implicit_invocation: false` を書きます（`$スキル名` での呼び出しは残ります）。
+
 別環境でスキルの共通化だけを行う場合は、このリポジトリで次を実行します。
 再実行しても移行済みの構成は変更しません。
 
