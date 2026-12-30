@@ -171,7 +171,6 @@ summary:focus-visible{outline:2px solid var(--ag-link);outline-offset:2px}
 .item.priority .item-act::before{color:var(--ag-red)}
 /* ---- 自由な節と詳細 (scripts/new-sheet.py の render_blocks が出す要素) ---- */
 .block{scroll-margin-top:12px}
-h2.sec{font-size:19px;color:var(--ag-ink);letter-spacing:0;margin:40px 0 12px;padding:0}
 .content p{margin:0 0 10px}
 .content h3{font-size:15.5px;margin:18px 0 6px}
 .content ul,.content ol{margin:0 0 10px;padding-left:1.5em}
@@ -222,11 +221,6 @@ svg .sequence-note{font-weight:600}
 .peek-code .n{display:inline-block;min-width:3.4em;margin-right:1em;text-align:right;color:var(--ag-muted);user-select:none}
 .peek-code .hit{background:var(--ag-dim);border-left-color:var(--ag-muted)}
 @media print{.peek{display:none}}
-/* 広い画面: 小さい図・表の節を 2 つずつ横に並べる (new-sheet.py の pair_blocks)。文章の列幅は変えず、組だけ左右へ広げる */
-@media screen and (min-width:1180px){
-  .pair{--pair:min(1180px,calc(100vw - 64px));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start;width:var(--pair);margin-left:calc((100% - var(--pair))/2)}
-  .embedded .pair{width:auto;margin-left:0}
-}
 pre.mermaid:not([data-processed]){background:var(--ag-dim);white-space:pre;font-size:12.5px;color:var(--ag-muted)}
 .mermaid-note{font-size:12.5px;color:var(--ag-muted)}
 .tag-red{background:var(--ag-red-bg);color:var(--ag-red)}
@@ -298,25 +292,24 @@ svg .quoted{text-decoration:underline}
 /* 節の区切り: 1 節を 1 つの枠で囲み、見出しと要約 1 文の帯を上に敷く */
 .block{position:relative;border:1px solid var(--ag-line);border-radius:8px;margin:22px 0}
 .block:has(>.decision){border:0}
-.block>h2.sec,.block>details:first-child>summary,.block>.lanes>details:only-child>summary,.decision>h3{position:relative;display:block;list-style:none;margin:0;padding:9px 56px 9px 18px;min-height:44px;font-size:16px;font-weight:700;line-height:25px;color:var(--ag-ink);background:var(--ag-dim);border-radius:7px 7px 0 0;break-after:avoid}
-.block>h2.sec,.block>details[open]:first-child>summary,.block>.lanes>details[open]:only-child>summary{border-bottom:1px solid var(--ag-line)}
-.block>details:first-child,.block>.lanes>details:only-child{border:0;padding:0;margin:0}
-.block>details:first-child>summary,.block>.lanes>details:only-child>summary{cursor:pointer;padding-right:114px}
-.block>details:first-child>summary::-webkit-details-marker,.block>.lanes>details:only-child>summary::-webkit-details-marker{display:none}
-.block>details:first-child>summary::after,.block>.lanes>details:only-child>summary::after{content:"開く ▾";position:absolute;right:56px;top:9px;font-size:12px;font-weight:400;color:var(--ag-muted)}
-.block>details[open]:first-child>summary::after,.block>.lanes>details[open]:only-child>summary::after{content:"閉じる ▴"}
-.block>details:not([open]):first-child>summary,.block>.lanes>details:not([open]):only-child>summary{border-radius:7px}
-.block>.content,.block>.lanes:not(:has(>details:only-child)){margin:0;padding:14px 18px}
-.block>details:first-child>:not(summary),.block>.lanes>details:only-child>:not(summary){margin:14px 18px}
-.block>.lanes{margin:0}
-.block>.lanes>.lane:last-child{margin-bottom:0}
+.block>details:first-child>summary,.decision>h3{position:relative;display:block;list-style:none;margin:0;padding:9px 56px 9px 18px;min-height:44px;font-size:16px;font-weight:700;line-height:25px;color:var(--ag-ink);background:var(--ag-dim);border-radius:7px 7px 0 0;break-after:avoid}
+.block>details[open]:first-child>summary{border-bottom:1px solid var(--ag-line)}
+.block>details:first-child{border:0;padding:0;margin:0}
+.block>details:first-child>summary{cursor:pointer;padding-right:114px}
+.block>details:first-child>summary::-webkit-details-marker{display:none}
+.block>details:first-child>summary::after{content:"開く ▾";position:absolute;right:56px;top:9px;font-size:12px;font-weight:400;color:var(--ag-muted)}
+.block>details[open]:first-child>summary::after{content:"閉じる ▴"}
+.block>details:not([open]):first-child>summary{border-radius:7px}
+.block.has-notes>details:not([open]):first-child>summary{padding-right:172px}
+.block.has-notes>details:not([open]):first-child>summary::after{content:"返答あり · 開く ▾";color:var(--ag-amber)}
+.block>details:first-child>:not(summary){margin:14px 18px}
+.block .lanes>.lane:last-child{margin-bottom:0}
 .block>details.gone{margin:0 18px 14px}
 .block .content>:first-child{margin-top:0}
 .block .content>:last-child{margin-bottom:0}
 .block .content>.figure{border:0;padding:0}
 .block .content>.sequence-figure{padding:14px}
 .gist{display:block;font-size:14px;font-weight:400;line-height:1.6;color:var(--ag-muted)}
-.pair{align-items:stretch}
 /* 要判断は枠と帯を琥珀にして見分ける */
 .block>.decision{position:relative;border-width:1px;border-radius:8px;margin:0;padding:0 0 10px}
 .decision>h3{background:var(--ag-amber-bg);border-bottom:1px solid var(--ag-amber-dot);margin-bottom:8px}
@@ -329,7 +322,11 @@ svg .quoted{text-decoration:underline}
 .comment.quoted-comment{margin:8px 0 12px}
 .block>.quoted-comment,.block .decision>.quoted-comment,.block details>.quoted-comment{margin:8px 18px 12px}
 .block .quoted-comment textarea{margin:0}
-@media (max-width:600px){.block>.content,.block>.lanes:not(:has(>details:only-child)){padding:12px}}
+@media (max-width:600px){
+.block>details:first-child>:not(summary){margin:12px}
+.block.has-notes>details:not([open]):first-child>summary{padding-right:126px}
+.block.has-notes>details:not([open]):first-child>summary::after{content:"返答あり ▾"}
+}
 th .tag{margin-right:4px}
 /* 指摘と独断で決めたことに付く選択のボタン (SHEET_JS が足す) */
 .item-ask{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;padding-left:15px}
@@ -344,7 +341,7 @@ th .tag{margin-right:4px}
 .item-alt{margin:2px 0 0 !important;font-size:14px;color:var(--ag-muted)}
 /* 別案の文はボタンに出るので、本文の行は印刷のときだけ出す */
 @media screen{.item-alt{display:none}}
-@media print{.item-ask{display:none}.block>details:first-child>summary::after,.block>.lanes>details:only-child>summary::after{display:none}}
+@media print{.item-ask{display:none}.block>details:first-child>summary::after{display:none}}
 /* 根拠との照合の件数 */
 .facts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 12px;font-size:13px;color:var(--ag-muted)}
 .facts .open{color:var(--ag-red);font-weight:700}
@@ -381,7 +378,13 @@ table.index td:first-child{white-space:nowrap;font-family:'IBM Plex Mono',Consol
 <script>
 /* scripts/render-check.py がヘッドレスのブラウザで開くときだけ (#render-check) 動く。
    図の文字が、それを囲む最小の箱からはみ出していないか、ページが横にはみ出していないかを測り、id が render-check の pre に JSON で書く */
+if (location.hash === '#render-open') document.querySelectorAll('details').forEach(function (d) { d.open = true; });  // 警告が出たときの撮影用
 if (location.hash === '#render-check') addEventListener('load', function () {
+  // 冒頭の図の下端。最初の画面 (innerHeight) に収まらないと、開いた人は図の結論を見ずにスクロールする
+  var first = Array.prototype.find.call(document.querySelectorAll('main .lead, main .figure, main .sequence-figure'), function (f) { return !f.closest('details'); });
+  var bottom = first ? Math.round(first.getBoundingClientRect().bottom + scrollY) : 0;
+  // 畳んだ節の中の図と表も測る
+  document.querySelectorAll('details').forEach(function (d) { d.open = true; });
   var boxes = [];
   document.querySelectorAll('svg').forEach(function (svg, i) {
     var vb = svg.viewBox && svg.viewBox.baseVal;
@@ -409,12 +412,9 @@ if (location.hash === '#render-check') addEventListener('load', function () {
     if (vb && vb.width && !svg.closest('.badge')) scales.push({ fig: i + 1, scale: Math.round(svg.getBoundingClientRect().width / vb.width * 100) / 100, width: Math.round(vb.width) });
   });
   var over = document.scrollingElement.scrollWidth - innerWidth;
-  // 冒頭の図の下端。最初の画面 (innerHeight) に収まらないと、開いた人は図の結論を見ずにスクロールする
-  var first = document.querySelector('main .lead, main .figure, main .sequence-figure');
-  var bottom = first ? Math.round(first.getBoundingClientRect().bottom + scrollY) : 0;
   var pre = document.createElement('pre');
   pre.id = 'render-check';
-  pre.textContent = JSON.stringify({ width: innerWidth, height: innerHeight, boxes: boxes, scales: scales, pageOverflow: over > 1 ? over : 0, firstFigureBottom: bottom });
+  pre.textContent = JSON.stringify({ width: innerWidth, height: innerHeight, pageHeight: document.scrollingElement.scrollHeight, boxes: boxes, scales: scales, pageOverflow: over > 1 ? over : 0, firstFigureBottom: bottom });
   document.body.appendChild(pre);
 });
 </script>

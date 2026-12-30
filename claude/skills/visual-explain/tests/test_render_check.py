@@ -140,6 +140,37 @@ class BrowserTest(unittest.TestCase):
             warns, _, _ = rc.check(path)
         self.assertTrue(any('最初の画面' in w for w in warns), warns)
 
+    def test_figure_in_folded_section_is_measured(self):
+        svg = '<svg viewBox="0 0 {0} {1}" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="60" height="40"/><text x="14" y="34">{2}</text></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'folded.html'
+            path.write_text(ns.build(sheet('## 図 | 要約', '```svg', svg.format(600, 1600, '長い文字の並'), '```'), 'test'), encoding='utf-8')
+            warns, _, _ = rc.check(path, need_shots=False)
+        self.assertTrue(any('箱から' in w for w in warns), warns)
+        self.assertFalse(any('最初の画面' in w for w in warns), warns)   # 畳んだ節の図は冒頭の図ではない
+
+    def test_comment_in_closed_section_is_marked(self):
+        out = self.run_in_page(sheet('## 原因 | 要約', '再試行は 3 回まで。'), """
+    var block = document.querySelector('.block'), fold = block.querySelector('details'); fold.open = true;
+    range(block.querySelector('p')); await wait(400); here.click(); type('5 回にして'); fold.open = false;
+    out.marked = getComputedStyle(fold.querySelector('summary'), '::after').content;
+    document.querySelector('.quoted-comment .quote-head button').click(); out.left = block.classList.contains('has-notes');""")
+        self.assertIn('返答あり', out['marked'])
+        self.assertFalse(out['left'])
+
+    def test_choice_in_closed_section_is_marked(self):
+        out = self.run_in_page('# 要対応 | x\n## 項目 | 要約\n- p: q\n  対応: r\n', """
+    var block = document.querySelector('.block'), pick = block.querySelector('.item-ask button');
+    pick.click(); out.marked = block.classList.contains('has-notes');
+    pick.click(); out.left = block.classList.contains('has-notes');""")
+        self.assertEqual((out['marked'], out['left']), (True, False))
+
+    def test_jump_link_opens_the_folded_item(self):
+        out = self.run_in_page('# 要対応 | x\n## 項目 | 要約\n- [優先] p: q\n- [優先] r: s\n', """
+    var fold = document.querySelector('.block > details'); out.before = fold.open;
+    location.hash = '#item-1'; await wait(300); out.after = fold.open;""")
+        self.assertEqual((out['before'], out['after']), (False, True))
+
     def run_in_page(self, src, script):
         """シートを開いてスクリプトを動かし、script が out に入れた値を返す。"""
         probe = """<script>addEventListener('load', async function () {
@@ -168,6 +199,7 @@ class BrowserTest(unittest.TestCase):
         src = sheet('```flow', '保存する -> !検査する', '```', '## 要判断: 上限', '推奨: 5 回 — 短い', '他案: 8 回 — 長い / 遅い',
                     '## 原因', '再試行は 3 回まで。', '', '別の段落。')
         out = self.run_in_page(src, """
+    document.querySelector('.block[data-title="原因"] details').open = true;
     var p = document.querySelector('.block[data-title="原因"] p');
     range(p); await wait(400); out.shown = !here.hidden; here.click();
     out.after = p.nextElementSibling.className; type('5 回にして');
@@ -188,6 +220,7 @@ class BrowserTest(unittest.TestCase):
 
     def test_same_words_in_two_cells_are_separate(self):
         out = self.run_in_page(sheet('## 原因', '| 箇所 | 状態 |', '|---|---|', '| 保存 | 未対応 |', '| 検査 | 未対応 |'), """
+    document.querySelector('.block details').open = true;
     var cells = document.querySelectorAll('tbody tr td:last-child');
     range(cells[0]); await wait(400); window.dispatchEvent(new Event('scroll')); out.kept = !here.hidden; here.click(); type('A');
     range(cells[1]); await wait(400); here.click(); type('B');

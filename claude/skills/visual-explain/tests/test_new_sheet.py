@@ -56,13 +56,36 @@ class NewSheetTest(unittest.TestCase):
             with self.assertRaises(ns.InputError, msg=body):
                 ns.build('# 対応不要 | x\n```graph\n' + body + '\n```\n', 'R')
 
-    def test_figure_suggestion_only_without_figures(self):
-        self.assertIn('図の提案', ns.suggest_figure('# 対応不要 | x\n失敗したら再試行する。\n') or '')
-        self.assertIn('時刻', ns.suggest_figure('# 対応不要 | x\n10:02 検知、10:05 停止、10:20 復旧\n') or '')
-        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n10:02 検知、10:05 停止\n'))
-        for lang in ('svg', 'compare'):
-            self.assertIsNone(ns.suggest_figure(f'# 対応不要 | x\n```{lang}\na | 1 -> 2\n```\n再試行する\n'))
-        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```text\n再試行\n```\n'))
+    def test_sheet_without_figure_is_ng(self):
+        for text, cue in (('失敗したら再試行する。', '戻る・繰り返す'), ('10:02 検知、10:05 停止、10:20 復旧', '時刻'),
+                          ('課題: 遅い\n修正: 速くした', '前後の比較'), ('処理順を入れ替えた', '処理の順序'), ('本文', '図が 1 枚も無い')):
+            errors, warns = ns.check_figures(f'# 対応不要 | x\n{text}\n')
+            self.assertIn(cue, ''.join(errors), text)
+            self.assertEqual(warns, [])
+        self.assertTrue(ns.check_figures('# 対応不要 | x\n```text\n図なし: 例\n```\n')[0])
+        self.assertTrue(ns.check_figures('# 対応不要 | x\n図なし:\n本文\n')[0])
+
+    def test_figure_or_reason_passes(self):
+        for lang in ('svg', 'compare', 'mermaid'):
+            fig = f'```{lang}\na | 1 -> 2\n```\n'
+            self.assertEqual(ns.check_figures(f'# 対応不要 | x\n{fig}再試行する\n'), ([], []))
+            errors, warns = ns.check_figures(f'# 対応不要 | x\n## 節 | 要約\n{fig}')
+            self.assertEqual(errors, [])
+            self.assertIn('開くまで見えない', warns[0])
+            self.assertTrue(ns.check_figures(f'# 対応不要 | x\n## 付録: ログ\n{fig}')[0])  # 付録の図は描かれない
+        for fig in ('```\n<svg></svg>\n```\n', '  ```svg\n<svg></svg>\n  ```\n'):
+            self.assertEqual(ns.check_figures('# 対応不要 | x\n' + fig), ([], []))
+        self.assertEqual(ns.check_figures('# 対応不要 | x\n## 進捗 | 85%\n:::bar 移行|85\n')[0], [])
+        src = '# 対応不要 | x\n図なし: 値を引く一覧\n'
+        self.assertEqual(ns.check_figures(src), ([], []))
+        self.assertNotIn('値を引く一覧', ns.build(src, 'R'))
+
+    def test_cli_stops_sheet_without_figure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for body, code in (('本文\n', 1), ('図なし: 値を引く一覧\n', 0)):
+                run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'new-sheet.py'), '-', '--out', str(Path(tmp) / 'a.html'), '--no-render'],
+                                     input=('# 対応不要 | x\n' + body).encode(), capture_output=True, env={**os.environ, 'PYTHONUTF8': '1'})
+                self.assertEqual(run.returncode, code, run.stdout.decode('utf-8'))
 
     def test_decision_count_mismatch_is_ng(self):
         mismatch = ns.build('# 要判断 2 件 | x\n## 要判断: A\n推奨: a — r\n', 'R')
@@ -186,17 +209,17 @@ class NewSheetTest(unittest.TestCase):
         errors, _, _, _ = checker.check_sheet(ns.build(src, 'R'))
         self.assertTrue(any('80 字超' in e for e in errors), errors)
 
-    def test_figure_hint_for_change_and_order(self):
-        self.assertIn('前後の比較', ns.suggest_figure('課題: 遅い\n修正: 速くした\n'))
-        self.assertIn('処理の順序', ns.suggest_figure('処理順を入れ替えた\n'))
+    def test_new_count_ignores_written_badge(self):
+        page = ns.build('# 対応不要 | x\n## 項目 | 要約\n- p: [!blue 新] 方式\n', 'R', prev=['p'])
+        self.assertNotIn('新 1', page)
 
-    def test_only_priority_items_and_decisions_show_first(self):
+    def test_decisions_show_first(self):
         src = ('# 要判断 1 件 | x\n## 調査\n本文\n## 項目\n- [優先] p: 直す\n- q: 軽い\n'
                '## 注意点\n- 未検証\n## 要判断: どれ\n推奨: A\n')
         body = ns.build(src, 'R').split('<main>')[1]
         self.assertLess(body.index('class="decision"'), body.index('>調査<'))
-        self.assertLess(body.index('>p<'), body.index('<summary>残りの項目 1 件'))
-        self.assertLess(body.index('<summary>残りの項目 1 件'), body.index('>q<'))
+        self.assertLess(body.index('<summary>項目 2 件 <span class="tag priority">優先 1</span></summary>'), body.index('>p<'))
+        self.assertLess(body.index('>p<'), body.index('>q<'))
         self.assertIn('<summary>注意点 1 件</summary>', body)
 
     def test_folded_text_still_counts_for_layout(self):
@@ -264,7 +287,7 @@ class NewSheetTest(unittest.TestCase):
                '| 列 | 値 |\n|---|---|\n| p \\| q | [!red 重大] |\n> 引用\n:::bar 進捗|85\n'
                '```js\nx < 1\n```\n')
         page = ns.build(src, 'R')
-        self.assertIn('<h2 class="sec">背景</h2>', page)
+        self.assertIn('<summary>背景</summary>', page)
         self.assertIn('<ul><li>a<ul><li>a1</li></ul></li></ul><ol><li>b</li></ol>', page)
         self.assertIn('<td class="nw">p | q</td>', page)
         self.assertIn('class="tag tag-red">重大</span>', page)
@@ -374,19 +397,6 @@ class NewSheetTest(unittest.TestCase):
             data = re.search(r'id="source-data">(.*?)</script>', page, re.S).group(1)
             self.assertEqual(json.loads(data)[f'{token}:10'], one)
         self.assertNotIn('id="source-data"', ns.build('# 対応不要 | x\n\n## 項目\n- a: b\n  根拠: none.py:3\n', 'R'))
-
-    def test_small_figure_and_table_sections_are_paired(self):
-        table = '| a | b |\n|---|---|\n| 1 | 2 |\n'
-        figure = '```flow\n押す -> !出る\n```\n'
-        def pairs(*sections):
-            return ns.build('# 対応不要 | x\n' + ''.join(f'## 節{i}\n{s}' for i, s in enumerate(sections)), 'R').count('<div class="pair">')
-        self.assertEqual(pairs(table, figure), 1)
-        self.assertEqual(pairs(table, figure, table), 1)
-        self.assertEqual(pairs(table, '本文だけ\n', figure), 0)
-        self.assertEqual(pairs(table, '```py\nx\n```\n' + table), 0)
-        self.assertEqual(pairs(table, 'あ' * 70 + '\n\n' + 'い' * 70 + '\n\n' + figure), 0)
-        self.assertEqual(pairs(table, '```flow\na -> b -> c -> d\n```\n'), 0)     # 幅 640px の図
-        self.assertEqual(pairs(table, '| a |\n|---|\n' + '| 1 |\n' * 8), 0)
 
     def test_sequence_fence_rejects_unknown_actors_and_missing_labels(self):
         header = '# 対応不要 | x\n```sequence\n'
@@ -644,7 +654,7 @@ class NewSheetTest(unittest.TestCase):
     def test_choices_made_need_alternative(self):
         page = ns.build('# 対応不要 | x\n## 独断で決めたこと | 1 件\n- 保存: しない\n  別案: "残す"\n  別案: `7 日` 残す\n', 'R')
         self.assertIn('data-name="保存" data-alts="[&quot;\\&quot;残す\\&quot;&quot;, &quot;`7 日` 残す&quot;]"', page)
-        self.assertIn('独断で決めたこと<span class="gist">1 件</span></h2>', page)
+        self.assertIn('独断で決めたこと 1 件<span class="gist">1 件</span></summary>', page)
         for bad in ('- 保存: しない\n', '- 保存\n  別案: 残す\n', ''):
             with self.assertRaises(ns.InputError, msg=bad):
                 ns.build('# 対応不要 | x\n## 独断で決めたこと\n' + bad, 'R')
@@ -668,7 +678,7 @@ class NewSheetTest(unittest.TestCase):
     def test_gist_goes_into_heading_even_when_folded(self):
         page = ns.build('# 要判断 1 件 | x\n## 要判断: q\n推奨: a — r\n## 一 | 要約 `c`\n本文\n## 二 | 畳む節\n本文\n'
                         '## 注意点 | 残り\n- n\n## 付録: 経緯 | ログ\nlog\n## 項目 | 済み\n- p: q\n', 'R')
-        self.assertIn('<h2 class="sec">一<span class="gist">要約 <code>c</code></span></h2>', page)
+        self.assertIn('<summary>一<span class="gist">要約 <code>c</code></span></summary>', page)
         for head in ('二', '注意点 1 件', '経緯', '項目 1 件'):
             self.assertRegex(page, f'<summary>{head}<span class="gist">')
         self.assertIn('data-title="二"', page)
@@ -678,7 +688,7 @@ class NewSheetTest(unittest.TestCase):
     def test_pipe_in_heading_code_is_not_a_gist(self):
         page = ns.build('# 対応不要 | x\n## 付録: `git log | head` の出力\nlog\n## a \\| b | 要約\n本文\n', 'R')
         self.assertIn('<summary><code>git log | head</code> の出力</summary>', page)
-        self.assertIn('a | b<span class="gist">要約</span></h2>', page)
+        self.assertIn('a | b<span class="gist">要約</span></summary>', page)
 
     def test_gist_does_not_decide_kind(self):
         words = ns.render_body('# 対応不要 | x\n## 結果 | エラーは 0 件\n本文\n')[3]
@@ -696,8 +706,13 @@ class NewSheetTest(unittest.TestCase):
 
     def test_items_panel_has_one_heading(self):
         page = ns.build('# 要対応 | x\n## 項目: 観点 / 根拠\n- [優先] p: q\n', 'R')
-        self.assertIn('data-title="項目: 観点 / 根拠">\n<h2 class="sec">項目</h2>\n<div class="lanes">', page)
-        self.assertNotIn('<h2 class="sec">', ns.build('# 対応不要 | x\n## 項目\n- p: q\n', 'R'))
+        self.assertIn('data-title="項目: 観点 / 根拠">\n<details class="fold"><summary>項目 1 件 <span class="tag priority">優先 1</span></summary>', page)
+        self.assertNotIn('class="tag priority"', ns.build('# 対応不要 | x\n## 項目\n- p: q\n', 'R'))
+
+    def test_items_bar_counts_new_rows(self):
+        src = '# 対応不要 | x\n## 項目\n- p: q\n- r: s\n'
+        self.assertIn('<summary>項目 2 件 <span class="tag tag-blue">新 1</span></summary>', ns.build(src, 'R', prev=['p']))
+        self.assertNotIn('>新', ns.build(src, 'R'))
 
     def test_blocks_carry_title_for_comments(self):
         page = ns.build('# 要判断 1 件 | x\n## 要判断: `A` "q"\n推奨: a — r\n## 付録: 経緯\nlog\n', 'R')
@@ -713,13 +728,31 @@ class NewSheetTest(unittest.TestCase):
     def test_single_target_has_no_jump_bar(self):
         self.assertNotIn('<nav class="jump">', ns.build('# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n', 'R', layout='detail'))
 
-    def test_later_sections_fold_when_deciding(self):
-        rest = '## 一\nあ\n## 二\nい\n## 三\n```svg\n<svg viewBox="0 0 10 10"></svg>\n```\n'
-        page = ns.build('# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n' + rest, 'R')
-        self.assertIn('<h2 class="sec">一</h2>', page)
-        self.assertIn('<summary>二</summary>', page)
-        self.assertIn('<h2 class="sec">三</h2>', page)
-        self.assertNotIn('<summary>二</summary>', ns.build('# 対応不要 | x\n' + rest, 'R'))
+    def test_every_section_but_decisions_is_folded(self):
+        src = ('# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n## 一\nあ\n## 図\n```svg\n<svg viewBox="0 0 10 10"></svg>\n```\n'
+               '## 項目\n- [優先] p: q\n## 独断で決めたこと\n- 保存: しない\n  別案: 残す\n## 注意点\n- n\n## 付録: 経緯\nlog\n')
+        blocks = ns.build(src, 'R').split('<div class="block"')[1:]
+        self.assertEqual(len(blocks), 7)
+        self.assertIn('<section class="decision"', blocks[0])
+        for block in blocks[1:]:
+            self.assertRegex(block, r'^[^>]*>\n<details(?: class="fold")?><summary>')
+
+    def test_section_without_gist_is_ng(self):
+        def missing(src):
+            ctx = {}
+            ns.render_body('# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n' + src, None, ctx)
+            return ns.missing_gists(ctx)
+        self.assertEqual(missing('## 一 | 要約\nあ\n## 付録: 経緯\nlog\n'), [])
+        found = missing('## 一\nあ\n## 項目\n- p: q\n## 注意点\n- n\n')
+        self.assertEqual(len(found), 1)
+        self.assertIn('3 個 (「一」「項目」「注意点」)', found[0])
+
+    def test_format_errors_are_reported_together(self):
+        src = '# 対応不要 | x\n## 図 | 要約\n```bars\nラベルだけ\n```\n## 項目 | 要約\n- 名前だけ\n## 背景\n本文\n'
+        with self.assertRaises(ns.InputError) as caught:
+            ns.build(src, 'R')
+        for part in ('ラベルだけ', '名前だけ', '要約の無い節が 1 個 (「背景」)'):
+            self.assertIn(part, str(caught.exception))
 
     def test_escaped_fences_are_read(self):
         page = ns.build('# 対応不要 | x\n\\`\\`\\`flow\na -> b\n\\`\\`\\`\n\\`c\\` を直す\n', 'R')
