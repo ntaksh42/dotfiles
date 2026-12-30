@@ -16,7 +16,7 @@
 
 ## 2. 照らし合わせる
 
-設定は、実際に読まれる `settings.json` (`CLAUDE_CONFIG_DIR` があればその下) と、正本の `settings.template.json` の両方を見る。
+設定は、実際に読まれる `settings.json` (`CLAUDE_CONFIG_DIR` があればその下) と、管理元の `settings.template.json` の両方を見る。
 
 | # | 推奨 | 確かめること |
 |---|---|---|

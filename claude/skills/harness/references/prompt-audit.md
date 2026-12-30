@@ -6,7 +6,7 @@
 
 ## 1. 対象とモデルを決める
 
-- 既定は正本のリポジトリの `AGENTS.md`、`claude/CLAUDE.global.md`、`claude/skills`、`claude/mods/dotfiles/agents`。リポジトリのルートで実行する
+- 既定は dotfiles リポジトリの `AGENTS.md`、`claude/CLAUDE.global.md`、`claude/skills`、`claude/mods/dotfiles/agents`。リポジトリのルートで実行する
 - ユーザーが対象を挙げたら、そのパスに置き換える。実環境のスキル全体を見るときは、パスを付けずに実行する。外部から入れたスキルも対象に入り、時間と料金が増える
 - `--model` には普段使うモデルを渡す。古いかどうかは監査を実行したモデルを基準に判定され、省くと別のモデルが基準になることがある
 
@@ -46,4 +46,4 @@ try {
 
 指摘を番号付きの表で見せる（場所、今の記述、理由、直し方）。監査は費用や精度への効果を測っていないので、そう書く。
 
-直すのは、ユーザーが番号で承認したものだけにする。正本を直し、変えた文を参照しているテスト、hook、ほかのスキルも合わせて直す。description や全体の指示を変えたら、`<dotfiles>/claude/skills/evals/README.md` の最小セットを案内する（料金がかかる）。意図的に残すと決まったものは `harness-intentional.md` に記録する。
+直すのは、ユーザーが番号で承認したものだけにする。管理元を直し、変えた文を参照しているテスト、hook、ほかのスキルも合わせて直す。description や全体の指示を変えたら、`<dotfiles>/claude/skills/evals/README.md` の最小セットを案内する（料金がかかる）。意図的に残すと決まったものは `harness-intentional.md` に記録する。
