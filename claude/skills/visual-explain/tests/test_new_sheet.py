@@ -641,6 +641,50 @@ class NewSheetTest(unittest.TestCase):
         self.assertLess(page.index('data-q="B"'), page.index('reply-all-btn'))
         self.assertIn('data-q="B" data-name="c"', page)
 
+    def test_choices_made_need_alternative(self):
+        page = ns.build('# 対応不要 | x\n## 独断で決めたこと | 1 件\n- 保存: しない\n  別案: "残す"\n  別案: `7 日` 残す\n', 'R')
+        self.assertIn('data-name="保存" data-alts="[&quot;\\&quot;残す\\&quot;&quot;, &quot;`7 日` 残す&quot;]"', page)
+        self.assertIn('独断で決めたこと<span class="gist">1 件</span></h2>', page)
+        for bad in ('- 保存: しない\n', '- 保存\n  別案: 残す\n', ''):
+            with self.assertRaises(ns.InputError, msg=bad):
+                ns.build('# 対応不要 | x\n## 独断で決めたこと\n' + bad, 'R')
+
+    def test_facts_line(self):
+        page = ns.build('# 対応不要 | x\n照合: 一致 12 / 訂正 0 / 未確認 2\n', 'R')
+        self.assertIn('<span>一致 12 件</span><span>訂正 0 件</span><span class=open>未確認 2 件</span>', page)
+        self.assertNotIn('class=open', ns.build('# 対応不要 | x\n照合: 一致 1 / 訂正 0 / 未確認 0\n', 'R'))
+        with self.assertRaises(ns.InputError):
+            ns.build('# 対応不要 | x\n照合: だいたい一致\n', 'R')
+
+    def test_broken_sources_are_reported(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ns, 'repo_root', lambda: Path(d)):
+            (Path(d) / 'a.py').write_text('1\n2\n', encoding='utf-8')
+            src = '## 項目\n- a: b\n  根拠: a.py:2, a.py:1-3、`no.py:1`、[x.py:9](https://e.x)\n```\n  根拠: z.py:1\n```\n'
+            found = ns.broken_sources(src)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn('a.py:1-3」の行が無い', found[0])
+        self.assertIn('no.py:1」のファイルが無い', found[1])
+
+    def test_gist_goes_into_heading_even_when_folded(self):
+        page = ns.build('# 要判断 1 件 | x\n## 要判断: q\n推奨: a — r\n## 一 | 要約 `c`\n本文\n## 二 | 畳む節\n本文\n'
+                        '## 注意点 | 残り\n- n\n## 付録: 経緯 | ログ\nlog\n## 項目 | 済み\n- p: q\n', 'R')
+        self.assertIn('<h2 class="sec">一<span class="gist">要約 <code>c</code></span></h2>', page)
+        for head in ('二', '注意点 1 件', '経緯', '項目 1 件'):
+            self.assertRegex(page, f'<summary>{head}<span class="gist">')
+        self.assertIn('data-title="二"', page)
+        with self.assertRaises(ns.InputError):
+            ns.build('# 対応不要 | x\n## 一 | ' + 'あ' * 41 + '\n本文\n', 'R')
+
+    def test_items_panel_has_one_heading(self):
+        page = ns.build('# 要対応 | x\n## 項目: 観点 / 根拠\n- [優先] p: q\n', 'R')
+        self.assertIn('data-title="項目">\n<h2 class="sec">項目</h2>\n<div class="lanes">', page)
+        self.assertNotIn('<h2 class="sec">', ns.build('# 対応不要 | x\n## 項目\n- p: q\n', 'R'))
+
+    def test_blocks_carry_title_for_comments(self):
+        page = ns.build('# 要判断 1 件 | x\n## 要判断: `A` "q"\n推奨: a — r\n## 付録: 経緯\nlog\n', 'R')
+        self.assertIn('id="sec-1" data-title="A &quot;q&quot;"', page)
+        self.assertIn('id="sec-2" data-title="経緯"', page)
+
     def test_jump_bar_only_in_detail(self):
         src = '# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n## 項目\n- [優先] p: q\n'
         self.assertIn('<nav class="jump"><a href="#sec-1">要判断 1</a> <a href="#item-1">優先 1</a></nav>',
