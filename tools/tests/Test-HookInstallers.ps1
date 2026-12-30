@@ -123,6 +123,21 @@ try {
         $group.Stop[0].command -ceq ('node "' + $runner.Replace('\', '/') + '"') -and
         $out.injectSteps[0].systemMessage.systemMessage -match '\[reply-check\]'
     }
+
+    Test-Case 'Antigravity installer disables the checks unless the user enabled them' {
+        $enabledAfter = {
+            param($name, $json)
+            $configDir = Join-Path $scratch $name
+            New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+            $configPath = Join-Path $configDir 'hooks.json'
+            if ($json) { [IO.File]::WriteAllText($configPath, $json) }
+            & (Join-Path $repo 'tools/Install-AgyHooks.ps1') -ConfigDir $configDir 6>$null
+            (Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json).'dotfiles-checks'.enabled
+        }
+        (& $enabledAfter 'agy new') -eq $false -and
+        (& $enabledAfter 'agy old' '{"dotfiles-checks":{"Stop":[]}}') -eq $false -and
+        (& $enabledAfter 'agy on' '{"dotfiles-checks":{"enabled":true}}') -eq $true
+    }
 }
 finally {
     $resolvedScratch = [IO.Path]::GetFullPath($scratch)

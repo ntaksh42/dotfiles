@@ -1,4 +1,5 @@
 # Install the dotfiles checks in Antigravity's user-level hooks.json.
+# 既定では無効（enabled: false）で登録する。使う端末では hooks.json の dotfiles-checks を enabled: true にする。再実行しても値は残る
 param(
     [string]$ConfigDir = (Join-Path $env:USERPROFILE '.gemini/config')
 )
@@ -27,7 +28,7 @@ $before = ConvertTo-Json -InputObject $config -Depth 100
 
 $name = 'dotfiles-checks'
 $handler = [ordered]@{ type = 'command'; command = ('node "' + $runner + '"'); timeout = 10 }
-$group = [ordered]@{}
+$group = [ordered]@{ enabled = $false }
 if ($config[$name] -is [System.Collections.IDictionary] -and $config[$name].Contains('enabled')) {
     $group.enabled = $config[$name].enabled
 }
