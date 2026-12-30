@@ -37,6 +37,7 @@ RENDER_CHECK = SKILL_DIR / 'scripts' / 'render-check.py'
 CONFIG = SKILL_DIR / 'output-config.toml'
 PAIR_FIGURE = 560    # 広い画面で 2 列に並べる節の、図の幅の上限 (これより広い図は縮んで読みにくい)
 PAIR_TABLE = (8, 3)  # 同じく、表の行数 (見出しを含む) と列数の上限
+GIST = 40            # 見出しの帯に出す要約の字数の上限
 PAIR_TEXT = 120      # 同じく、図と表のほかに置ける文字数
 BULLET_SHOWN = json.loads((SKILL_DIR / 'limits.json').read_text(encoding='utf-8'))['hook']['bullets']
 PEEK_AROUND = 3      # 根拠の小窓に出す、指した行の前後の行数
@@ -201,6 +202,28 @@ def mark_sources(text: str) -> str:
         parts[i] = re.sub(r'(?<![\w/.:\-])' + SOURCE_RE.pattern + r'(?![\w/])',
                           lambda m: f'`{m.group(0)}`', parts[i])
     return ''.join(parts)
+
+
+def broken_sources(src: str):
+    """「根拠:」の行にある `path:行` のうち、ファイルか行が無いものを知らせる。リンクの中は見ない。"""
+    out = []
+    for line in re.findall(r'^[ \t]+根拠[ \t]*[:：][ \t]*(.+)$', re.sub(r'^```.*?^```', '', src, flags=re.M | re.S), flags=re.M):
+        for part in re.findall(r'`([^`]+)`', mark_sources(re.sub(r'\[[^\]]+\]\([^)]*\)', '', line))):
+            m = SOURCE_RE.fullmatch(part.strip())
+            if not m or part in out:
+                continue
+            path, _ = source_path(part)
+            if not path:
+                out.append(f'根拠「{part}」のファイルが無い — リポジトリのルートからのパスか確かめる')
+                continue
+            try:
+                count = len(path.read_bytes().splitlines())
+            except OSError:   # 読めないファイルのためにシートの生成を止めない
+                continue
+            first, last = int(m.group(2)), int(m.group(3) or m.group(2))
+            if not 1 <= first <= last <= count:
+                out.append(f'根拠「{part}」の行が無い — 今のコードで行番号を確かめる')
+    return list(dict.fromkeys(out))
 
 
 def clean_svg(svg: str) -> str:
@@ -536,6 +559,7 @@ def render_head(lines):
     rest = lines[lines.index(title_line) + 1:]
     sub, nxt, pts, figs, fence = [], None, [], [], None
     changes = {'課題': [], '修正': []}
+    facts = []
     for line in rest:
         if fence is not None:
             if line.lstrip().startswith('```'):
@@ -547,6 +571,11 @@ def render_head(lines):
             fence = (line.strip()[3:].strip() or 'svg', [])
         elif re.match(r'^次\s*[:：]', line):
             nxt = re.sub(r'^次\s*[:：]\s*', '', line)
+        elif re.match(r'^照合\s*[:：]', line):
+            m = re.fullmatch(r'照合\s*[:：]\s*一致\s*(\d+)\s*/\s*訂正\s*(\d+)\s*/\s*未確認\s*(\d+)\s*', line)
+            if not m:
+                raise InputError(f'照合は「照合: 一致 12 / 訂正 1 / 未確認 2」の形にする: {line.strip()[:40]}')
+            facts = [(name, n) for name, n in zip(('一致', '訂正', '未確認'), m.groups())]
         elif change := re.fullmatch(r'(課題|修正)\s*[:：]\s*(\S.*?)\s*', line):
             changes[change.group(1)].append(change.group(2))
         elif re.match(r'^[-*]\s+', line):
@@ -557,6 +586,9 @@ def render_head(lines):
         parts.extend(f'<p class="change-point"><b>{label}</b><span>{inline(value)}</span></p>' for value in values)
     if sub:
         parts.append(f'<p class="sub">{inline(" ".join(sub))}</p>')
+    if facts:
+        parts.append('<div class="facts"><b>根拠との照合</b>' + ''.join(
+            f'<span{" class=open" if name == "未確認" and int(n) else ""}>{name} {int(n)} 件</span>' for name, n in facts) + '</div>')
     if nxt:
         parts.append(f'<div class="next"><b>→</b><span>{inline(nxt)}</span></div>')
     parts += figs
@@ -616,6 +648,24 @@ def action_request(name, act, ev):
     return text + (f' (根拠: {", ".join(plain(e) for e in ev)})' if ev else '')
 
 
+def render_choices_made(lines):
+    """頼まれていないのに書き手が決めたこと。別案へ変えるボタンは SHEET_JS が data-alts から足す。"""
+    out = []
+    for item in bullets(lines):
+        m = re.match(r'^(.+?)\s*[:：]\s*(.+)$', item[0])
+        alts = [re.fullmatch(r'別案\s*[:：]\s*(.+)', extra) for extra in item[1:]]
+        if not m or not alts or not all(alts):
+            raise InputError(f'独断で決めたことは「- 決めたこと: 選んだ内容」と、続き行の「別案: …」で書く: {item[0][:40]}')
+        name, body = m.groups()
+        alts = [a.group(1).strip() for a in alts]
+        out.append(f'<div class="item" data-name="{html.escape(plain(name))}" data-alts="{html.escape(json.dumps([plain(a) for a in alts], ensure_ascii=False))}">'
+                   f'<div class="item-head"><strong class="item-name">{inline(name)}</strong><span class="item-body chosen">{inline(body)}</span></div>'
+                   + ''.join(f'<p class="item-alt">別案: {inline(a)}</p>' for a in alts) + '</div>')
+    if not out:
+        raise InputError('「## 独断で決めたこと」に項目が無い。決めたことが無ければ節ごと省く')
+    return '<h2 class="sec">独断で決めたこと</h2>\n<div class="content">' + '\n'.join(out) + '</div>'
+
+
 def render_items(title, lines, ctx=None):
     cols = ['項目', '確認したこと・根拠']
     m = re.match(r'^項目\s*[:：]\s*(.+)$', title)
@@ -669,8 +719,8 @@ def render_items(title, lines, ctx=None):
             ctx.setdefault('items', []).append({'key': key, 'label': label_ or '', 'name': plain(name),
                                                 'act': plain(act), 'request': request})
             attrs = f' id="item-{len(ctx["items"])}"'
-            # 依頼のコピーは SHEET_JS が data-act から足す (静的な字数の検査に数えない)
-            attrs += f' data-act="{html.escape(request)}"' if act else ''
+            # 「直す」「そのまま」のボタンは SHEET_JS が data-act から足す (静的な字数の検査に数えない)
+            attrs += f' data-name="{html.escape(plain(name))}" data-act="{html.escape(request)}"' if act else ''
             cls = f'item {kind}'
             head = (f'<strong class="item-name">{new}{inline(name)}</strong>'
                     f'<span class="item-body">{inline(body)}</span>')
@@ -752,6 +802,14 @@ def render_body(src: str, prev=None, ctx=None):
     seen = free = 0
     for n, (title, lines) in enumerate(sections[1:], 1):
         sid = f'sec-{n}'
+        gist = ''
+        if not title.startswith('要判断'):  # 要判断の見出しは問いなので、要約を付けない
+            # コード表記の中の縦棒では分けない。それ以外の縦棒は `\\|` と書けば残せる
+            if m := re.fullmatch(r'((?:`[^`]*`|[^`])+?) \| (.+)', title):
+                title, gist = (s.strip() for s in m.groups())
+            title = title.replace('\\|', '|')
+            if len(plain(gist)) > GIST:
+                raise InputError(f'見出しの要約は {GIST} 字まで: {gist[:40]}')
         if title.startswith('要判断'):
             part = render_decision(title, lines)
             ctx.setdefault('first_dec', sid)
@@ -760,6 +818,8 @@ def render_body(src: str, prev=None, ctx=None):
                 part += '\n<div class="reply-all"><button type="button" class="copy reply-all-btn">返答をコピー</button></div>'
         elif re.match(r'^項目(\s*[:：]|$)', title):
             part = render_items(title, lines, ctx)
+        elif title == '独断で決めたこと':
+            part = render_choices_made(lines)
         elif title == '注意点':
             notes = [f'<li>{inline(" ".join(i))}</li>' for i in bullets(lines)]
             part = fold(f'注意点 {len(notes)} 件', '<div class="warn"><ul>' + ''.join(notes) + '</ul></div>')
@@ -775,9 +835,16 @@ def render_body(src: str, prev=None, ctx=None):
                 part = fold(inline(title), content)
             else:
                 part = f'<h2 class="sec">{inline(title)}</h2>\n{content}'
-        (decisions if title.startswith('要判断') else body).append(f'<div class="block" id="{sid}">\n{part}\n</div>')
+        is_items = part.startswith('<div class="lanes"')
+        if is_items and not part.startswith('<div class="lanes">\n<details class="fold">'):  # 全部畳むときは畳みの見出しが帯になる
+            part = f'<h2 class="sec">項目</h2>\n{part}'
+        if gist:  # 見出しの帯の 2 行目。畳んだ節も、開かずに中身が分かるようにする
+            part = re.sub(r'(?=</h2>|</summary>)', lambda _: f'<span class="gist">{inline(gist)}</span>', part, count=1)
+        # data-title は、コメントがどの節へのものかを返答に書くために SHEET_JS が読む
+        name = html.escape(plain(re.sub(r'^(要判断|付録)\s*[:：]\s*', '', title)).replace('`', ''))
+        (decisions if title.startswith('要判断') else body).append(f'<div class="block" id="{sid}" data-title="{name}">\n{part}\n</div>')
         toc.append((sid, title))
-        if part.startswith('<div class="lanes"'):
+        if is_items:
             ctx['last_items'] = len(body) - 1
     gone = gone_html(prev, ctx.get('items', []))
     if gone and 'last_items' in ctx:  # 最後の項目の節の下に置く。項目の節が無ければ本文の最後に置く
@@ -787,7 +854,7 @@ def render_body(src: str, prev=None, ctx=None):
         body.append(gone)
     body[head_len:head_len] = decisions  # 決めてもらう問いは、書いた順に関係なく冒頭 (タイトル・図・要点) の直後に出す
     ctx.update(decisions=n_dec, state=parse_title(sections[0][1])[1], concl=concl)
-    words = concl + '\n' + ' '.join(t for t, _ in sections[1:])
+    words = concl + '\n' + ' '.join(t for _, t in toc)
     return '\n'.join(pair_blocks(body)), concl, toc, words
 
 
@@ -929,7 +996,7 @@ MERMAID = '''<script type="module">
 
 
 SHEET_JS = """<script>
-  // シートの仕掛け: コピー (要判断の返答・まとめての返答・対応案の依頼・コード) と、印刷時の畳みの展開。
+  // シートの仕掛け: コピー (要判断の返答・まとめての返答・コード) と、印刷時の畳みの展開。
   // クリップボードが使えない枠では選択して execCommand に戻る
   (function () {
     try { if (window.parent !== window) document.documentElement.classList.add('embedded'); } catch (e) {}
@@ -1004,27 +1071,104 @@ SHEET_JS = """<script>
     function pick(choice) {
       choice.parentNode.querySelectorAll('.choice').forEach(function (c) { c.classList.remove('picked'); c.setAttribute('aria-checked', 'false'); });
       choice.classList.add('picked'); choice.setAttribute('aria-checked', 'true');
+      choice.closest('section.decision').setAttribute('data-chosen', '');
     }
     document.querySelectorAll('section.decision .choice').forEach(function (c) {
       c.addEventListener('click', function (e) { if (!e.target.closest('a')) pick(c); });
       c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c); } });
     });
-    document.querySelectorAll('.reply-all-btn').forEach(function (b) {
+    // 節ごとのコメント: 節の末尾 (要判断は枠の中) に入力欄を足す。書いたコメントは、返答のコピーに選んだ案と一緒に入る
+    var notes = [];
+    function noteBox(host, place, label, name) {
+      var row = document.createElement('div'); row.className = 'comment';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'copy comment-btn';
+      b.textContent = name ? '' : label;  // 節のボタンは吹き出しの記号 (雛形の CSS) だけにする
+      b.setAttribute('aria-expanded', 'false');
+      if (name) { b.title = label; b.setAttribute('aria-label', '「' + name + '」に' + label); }
+      var ta = document.createElement('textarea'); ta.rows = 3; ta.hidden = true;
+      ta.setAttribute('aria-label', name ? '「' + name + '」へのコメント' : '全体へのコメント');
       b.addEventListener('click', function () {
-        var picks = [];
-        document.querySelectorAll('section.decision').forEach(function (sec) {
-          var c = sec.querySelector('.choice.picked') || sec.querySelector('.choice.rec');
-          if (c) picks.push([c.getAttribute('data-q'), c.getAttribute('data-name')]);
-        });
-        if (picks.length === 1) { copy('要判断「' + picks[0][0] + '」は「' + picks[0][1] + '」で進めて', b); return; }
-        copy('要判断への返答:\\n' + picks.map(function (p, i) { return (i + 1) + '. 「' + p[0] + '」は「' + p[1] + '」'; }).join('\\n') + '\\nこの内容で進めて', b);
+        // 書きかけの欄は閉じない。見えないコメントが返答に入るのを防ぐ
+        ta.hidden = !ta.hidden && !ta.value.trim();
+        b.setAttribute('aria-expanded', String(!ta.hidden));
+        if (!ta.hidden) ta.focus();
       });
+      ta.addEventListener('input', function () { b.classList.toggle('written', !!ta.value.trim()); showReply(); });
+      row.appendChild(b); row.appendChild(ta); host.insertBefore(row, place);
+      notes.push({ name: name, el: ta });
+    }
+    // 指摘ごとの「直す・そのまま」と、独断で決めたことの「このまま・別案」。初めは何も選ばず、もう一度押すと外れる
+    var asks = [];
+    document.querySelectorAll('.item[data-act], .item[data-alts]').forEach(function (it) {
+      var name = it.dataset.name, act = it.dataset.act;
+      var options = act ? [['直す', act], ['そのまま', '「' + name + '」は対応しない']]
+        : [['このまま', '「' + name + '」はこのままでよい']].concat(JSON.parse(it.dataset.alts).map(function (alt) {
+          return ['別案: ' + alt, '「' + name + '」を別案に変えて: ' + alt];
+        }));
+      var ask = { name: name, act: !!act, say: '' };
+      var row = document.createElement('div'); row.className = 'item-ask';
+      row.setAttribute('role', 'group'); row.setAttribute('aria-label', '「' + name + '」への返答');
+      options.forEach(function (o) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'copy'; b.textContent = o[0];
+        b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', function () {
+          var on = b.getAttribute('aria-pressed') !== 'true';
+          row.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(on && x === b)); });
+          ask.say = on ? o[1] : '';
+          showReply();
+        });
+        row.appendChild(b);
+      });
+      if (it.tagName === 'DETAILS') it.after(row); else it.appendChild(row);  // 閉じた details の中では押せない
+      asks.push(ask);
     });
-    document.querySelectorAll('.item[data-act]').forEach(function (it) {
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'copy act-copy'; b.textContent = '依頼をコピー';
-      b.addEventListener('click', function () { copy(it.getAttribute('data-act'), b); });
-      (it.querySelector('.more') || it).appendChild(b);
+    function written() { return notes.filter(function (n) { return n.el.value.trim(); }); }
+    var bar = document.createElement('div'); bar.className = 'reply-bar'; bar.hidden = true;
+    var count = document.createElement('span'); count.setAttribute('role', 'status');
+    var send = document.createElement('button'); send.type = 'button'; send.className = 'copy'; send.textContent = '返答をコピー';
+    bar.appendChild(count); bar.appendChild(send);
+    function showReply() {
+      var n = written().length, picked = asks.filter(function (a) { return a.say; }).length;
+      bar.hidden = !n && !picked;
+      count.textContent = [picked && '選択 ' + picked + ' 件', n && 'コメント ' + n + ' 件'].filter(Boolean).join('、');
+    }
+    document.querySelectorAll('main .block[data-title]').forEach(function (block) {
+      noteBox(block.querySelector('section.decision') || block, null, 'コメント', block.dataset.title);
     });
+    var main = document.querySelector('main');
+    noteBox(main, main.querySelector('.meta.foot'), '全体にコメント', '');
+    main.appendChild(bar);
+    function replyText() {
+      var picks = [], said = written();
+      document.querySelectorAll('section.decision').forEach(function (sec) {
+        var c = sec.querySelector('.choice.picked') || sec.querySelector('.choice.rec');
+        if (c) picks.push({ q: c.getAttribute('data-q'), name: c.getAttribute('data-name'), chosen: sec.hasAttribute('data-chosen') });
+      });
+      if (!said.length && !asks.some(function (a) { return a.say; })) {
+        if (picks.length === 1) return '要判断「' + picks[0].q + '」は「' + picks[0].name + '」で進めて';
+        return '要判断への返答:\\n' + picks.map(function (p, i) { return (i + 1) + '. 「' + p.q + '」は「' + p.name + '」'; }).join('\\n') + '\\nこの内容で進めて';
+      }
+      // コメントは質問や反対のこともあるので「進めて」と書かず、選んでいない問いを承認として渡さない
+      var out = ['シート「' + document.title + '」への返答'];
+      if (picks.length) out.push('要判断:\\n' + picks.map(function (p, i) {
+        return (i + 1) + '. 「' + p.q + '」は' + (p.chosen ? '「' + p.name + '」' : '未選択 (推奨は「' + p.name + '」)');
+      }).join('\\n'));
+      [['指摘', true], ['独断で決めたこと', false]].forEach(function (kind) {
+        var all = asks.filter(function (a) { return a.act === kind[1]; });
+        var rows = all.filter(function (a) { return a.say; }).map(function (a) { return '- ' + a.say; });
+        var left = all.filter(function (a) { return !a.say; }).map(function (a) { return '「' + a.name + '」'; });
+        if (left.length) rows.push('- 未選択: ' + left.join(''));
+        if (rows.length) out.push(kind[0] + ':\\n' + rows.join('\\n'));
+      });
+      if (said.length) out.push('コメント:\\n' + said.map(function (n) {
+        return '- ' + (n.name ? '「' + n.name + '」' : '全体') + ': ' + n.el.value.trim().replace(/\\r?\\n/g, '\\n  ');
+      }).join('\\n'));
+      return out.join('\\n\\n');
+    }
+    document.querySelectorAll('.reply-all-btn').forEach(function (b) {
+      b.addEventListener('click', function () { copy(replyText(), b); });
+    });
+    send.addEventListener('click', function () { copy(replyText(), send); });
     // 段階を追う図: 「前へ」「次へ」か番号で 1 段ずつ明るくし、ほかを薄くする。端まで送ると全体に戻る
     document.querySelectorAll('.step-controls').forEach(function (controls) {
       var figure = controls.closest('.figure, .lead');
@@ -1380,6 +1524,7 @@ def main():
     page = wrap(body, concl, toc, layout, meta, ctx, kind, sid)
     # 書く前に検査する。NG のシートは保存先にも一覧にも残さない (scratch と --out には直す材料として書く)
     errors, warns, _, _ = CHECK.check_sheet(page)
+    warns = warns + broken_sources(src)
     hint = suggest_figure(src)
     if hint and not errors:
         warns = warns + [hint]
