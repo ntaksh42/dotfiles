@@ -509,9 +509,8 @@ function Sync-DevToolSkills {
     Write-Host "Linked skills: $ClaudeSkillsDir -> $AgentsSkillsDir" -ForegroundColor Gray
 }
 
-# Codex statusline は一時的に無効化中。導入済みの環境ではラッパーを退避する
-# （codex 関数はラッパーが無ければ素の Codex CLI を起動する）。戻すときは
-# `.disabled` を元の名前へ戻す。
+# Codex statusline は廃止した。導入済みの環境ではラッパーを退避する
+# （codex 関数はラッパーが無ければ素の Codex CLI を起動する）。
 function Disable-CodexStatusline {
     $wrapper = Join-Path $env:LOCALAPPDATA 'CodexStatusline\codex-wt.ps1'
     if (-not (Test-Path -LiteralPath $wrapper -PathType Leaf)) { return }
