@@ -85,7 +85,7 @@ pwsh -NoProfile -File tools/Sync-DevToolSkills.ps1
 
 ## Claude Code Mods
 
-`Install-DevTools` は `claude/mods/dotfiles` plugin を導入します。plugin には Mod（`auto-session-title`、`ado-link-bar`、`toast-notify`）だけを入れます。スキルは `claude/skills/` から `~/.claude/skills/` へ、hook は `claude/hooks/` から `~/.claude/hooks/` へ置き、settings.json に登録します（どちらも `Install-DevTools` が行います）。
+`Install-DevTools` は `claude/mods/dotfiles` plugin を導入します。plugin には Mod（`auto-session-title`、`ado-link-bar`、`toast-notify`）だけを入れます。スキルは `claude/skills/` から `~/.claude/skills/` へ、hook は `claude/hooks/` から `~/.claude/hooks/` へ置き、settings.json に登録します（どちらも `Install-DevTools` が行います）。Antigravity の hook だけは自動で入れません。使う端末で `tools/Install-AgyHooks.ps1` を実行します。
 GitHub の `ntaksh42/dotfiles` の `main` を ZIP で取得して `%LOCALAPPDATA%\dotfiles\marketplaces\dotfiles-mods` に展開し、
 そのフォルダを `dotfiles-mods` マーケットプレイスとして登録してから `claude plugin install` を実行します。
 git やクローンは使わないため、Mod の変更は `main` に push してから導入します。更新は、導入済みの版が

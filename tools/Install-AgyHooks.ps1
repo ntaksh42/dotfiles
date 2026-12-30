@@ -1,5 +1,6 @@
 # Install the dotfiles checks in Antigravity's user-level hooks.json.
-# 既定では無効（enabled: false）で登録する。使う端末では hooks.json の dotfiles-checks を enabled: true にする。再実行しても値は残る
+# Install-DevTools の対象ではない。使う端末でだけ、手元のクローンから手で実行する。更新するときも同じ
+# 既定では無効（enabled: false）で登録する。使う端末では hooks.json の dotfiles-checks を enabled: true にする。再実行しても値は残る。enabled が無い古い登録は false になる
 param(
     [string]$ConfigDir = (Join-Path $env:USERPROFILE '.gemini/config')
 )
