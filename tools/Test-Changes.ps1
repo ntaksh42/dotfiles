@@ -26,7 +26,6 @@ $checks = @(
     foreach ($file in Get-ChildItem -LiteralPath "$root/tools/tests" -Filter 'Test-*.ps1') {
         @{ Name = "tools/$($file.BaseName)"; Paths = '^tools/|^claude/(hooks/|skills/|CLAUDE\.global\.md|install\.ps1|settings\.template\.json)|^app-settings/pwsh/'; File = $pwsh; Args = '-NoProfile', '-File', $file.FullName }
     }
-    @{ Name = 'codex-statusline'; Paths = '^app-settings/codex-statusline/|^tools/Install-CodexStatusline'; File = $pwsh; Args = '-NoProfile', '-File', 'app-settings/codex-statusline/tests/Test-Statusline.ps1' }
     @{ Name = 'hooks'; Paths = '^claude/(hooks|mods)/|^claude/CLAUDE\.global\.md$|^claude/skills/visual-explain/limits\.json$'; File = 'node'; Args = '--test', 'claude/hooks/*.test.mjs' }
     @{ Name = 'mods'; Paths = '^claude/mods/|^\.claude-plugin/|^tools/Test-ClaudeMods'; File = $pwsh; Args = '-NoProfile', '-File', 'tools/Test-ClaudeMods.ps1' }
     @{ Name = 'impl'; Paths = '^claude/skills/impl/'; File = 'node'; Args = '--test', 'claude/skills/impl/tests/*.test.mjs' }

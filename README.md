@@ -99,18 +99,6 @@ git やクローンは使わないため、Mod の変更は `main` に push し�
 トースト通知とセッション名は settings hook（`claude/hooks/lite-hook.mjs`）です。代替では停滞検知、
 モデルによるセッション名の要約、リンクバー（ado-link-bar）は使えません。Node 22.18 以上が必要です。
 
-## Codex ステータスライン
-
-**現在は一時的に無効化中です。** `Install-DevTools` は Codex ステータスラインを
-インストールせず、導入済みの環境では `%LOCALAPPDATA%\CodexStatusline\codex-wt.ps1` を
-`codex-wt.ps1.disabled` に退避します（`codex` は通常の Codex CLI を起動します）。
-再び有効にするには、`.disabled` を元の名前に戻し、`Install-DevTools` のカタログと
-`Disable-CodexStatusline` の呼び出しを元に戻します。
-
-有効だった頃は、下側 18% のペインにモデル、推論強度、コンテキスト、git 状態、
-セッション/週次の使用量を表示していました。`tools/Install-CodexStatusline.ps1` と
-`app-settings/codex-statusline/` は再開用に残してあります。
-
 ## セットアップ手順
 
 ### 1. リポジトリをクローン
