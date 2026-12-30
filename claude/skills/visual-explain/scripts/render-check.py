@@ -8,7 +8,7 @@ new-sheet.py が生成のたびに呼ぶ (--no-render か環境変数 VISUAL_EXP
   - 狭い幅 (500px) でページが横にはみ出していないか
   - 狭い幅で図が limits.json の min_scale より縮み、文字が読めない大きさになっていないか
   - 冒頭の図が PC 幅 (1280x900) の最初の画面に収まるか
-  - 最初の画面のスクリーンショットを PC 幅と狭い幅で撮る (はみ出しが出たときに Read で見る)
+  - 最初の画面のスクリーンショットを PC 幅と狭い幅で撮る。警告が出たときは、節をすべて開いてページ全体を撮る
 測るのは雛形 (templates/sheet.html) の中のスクリプトで、URL に #render-check が付いたときだけ動く。
 ブラウザは環境変数 VISUAL_EXPLAIN_BROWSER、PATH の msedge / chrome / chromium、既定のインストール先の順に探す。
 見つからなければ何もせず、検査を省いたことだけを返す。標準ライブラリのみ。
@@ -27,6 +27,7 @@ from pathlib import Path
 PHONE = (500, 900)   # ヘッドレスの Edge / Chrome は窓幅を 500px 未満にできない (それより狭いと撮った画面と配置の幅がずれる)
 DESKTOP = (1280, 900)
 TIMEOUT = 30
+SHOT_MAX = 6000      # 警告が出たときに撮る画面の高さの上限
 _FIGURE = json.loads((Path(__file__).resolve().parent.parent / 'limits.json').read_text(encoding='utf-8'))['figure']
 FIG_W, MIN_SCALE = _FIGURE['width'], _FIGURE['min_scale']
 CANDIDATES = [
@@ -105,8 +106,8 @@ def check(path, need_shots=True):
     try:
         # まず計測の 2 起動だけを並べて走らせる。通常のシートで崩れが無ければ撮影の 2 起動を省ける
         procs = [launch(browser, PHONE, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/a')]
-        # PC 幅で測るのは冒頭の図の下端だけなので、図の無いシートでは起動しない
-        has_figure = re.search(r'<svg\b|class="mermaid"', path.read_text(encoding='utf-8'))
+        # PC 幅で測るのは冒頭の図の下端だけなので、節より前に図の無いシートでは起動しない
+        has_figure = re.search(r'<svg\b|class="mermaid"', path.read_text(encoding='utf-8').split('<div class="block"')[0])
         if has_figure:
             procs.append(launch(browser, DESKTOP, ['--virtual-time-budget=3000', '--dump-dom'], url + '#render-check', f'{tmp}/e'))
         if need_shots:
@@ -155,10 +156,13 @@ def check(path, need_shots=True):
             if wide and wide.get('firstFigureBottom', 0) > wide.get('height', DESKTOP[1]):
                 warns.append(f'描画: 冒頭の図の下端が {wide["firstFigureBottom"]}px で、最初の画面 ({wide["height"]}px) に収まらない'
                              ' — 図の行を減らすか、図を分けて残りを自由な節へ移す')
-            if warns and not need_shots:
+            if warns:
+                # 節は畳んで出るので、撮るときは開き、警告の箇所が写るようページの高さまで伸ばす
+                tall = min(max(data.get('pageHeight', 0), PHONE[1]), SHOT_MAX)
+                url += '#render-open'
                 shot_procs = [
-                    launch(browser, DESKTOP, [f'--screenshot={shots[0]}'], url, f'{tmp}/b'),
-                    launch(browser, PHONE, [f'--screenshot={shots[1]}'], url, f'{tmp}/c'),
+                    launch(browser, (DESKTOP[0], tall), [f'--screenshot={shots[0]}'], url, f'{tmp}/g'),
+                    launch(browser, (PHONE[0], tall), [f'--screenshot={shots[1]}'], url, f'{tmp}/h'),
                 ]
                 for sp in shot_procs:
                     try:

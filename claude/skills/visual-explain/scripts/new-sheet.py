@@ -35,10 +35,7 @@ CHECKER = SKILL_DIR / 'assets' / 'check-sheet.py'
 FIGURES = SKILL_DIR / 'scripts' / 'figures.py'
 RENDER_CHECK = SKILL_DIR / 'scripts' / 'render-check.py'
 CONFIG = SKILL_DIR / 'output-config.toml'
-PAIR_FIGURE = 560    # 広い画面で 2 列に並べる節の、図の幅の上限 (これより広い図は縮んで読みにくい)
-PAIR_TABLE = (8, 3)  # 同じく、表の行数 (見出しを含む) と列数の上限
 GIST = 40            # 見出しの帯に出す要約の字数の上限
-PAIR_TEXT = 120      # 同じく、図と表のほかに置ける文字数
 BULLET_SHOWN = json.loads((SKILL_DIR / 'limits.json').read_text(encoding='utf-8'))['hook']['bullets']
 PEEK_AROUND = 3      # 根拠の小窓に出す、指した行の前後の行数
 PEEK_LINES = 30      # 小窓 1 つの行数の上限
@@ -663,7 +660,7 @@ def render_choices_made(lines):
                    + ''.join(f'<p class="item-alt">別案: {inline(a)}</p>' for a in alts) + '</div>')
     if not out:
         raise InputError('「## 独断で決めたこと」に項目が無い。決めたことが無ければ節ごと省く')
-    return '<h2 class="sec">独断で決めたこと</h2>\n<div class="content">' + '\n'.join(out) + '</div>'
+    return fold(f'独断で決めたこと {len(out)} 件', '<div class="content">' + '\n'.join(out) + '</div>')
 
 
 def render_items(title, lines, ctx=None):
@@ -701,9 +698,7 @@ def render_items(title, lines, ctx=None):
     labels = sorted(groups, key=lambda l: (order.index(l) if l in order else (len(order) + (l in ('推測', '未検証'))), l))
     lane_names = {'': 'そのほか', '確認済み': 'そのほか'}  # 確認済みは既定の状態なので、その語を札にしない
     out = ['<div class="lanes">']
-    folded = []
     for label in labels:
-        start = len(out)
         lane_id = f'lane-{len(ctx.get("lanes", [])) + 1}'
         ctx.setdefault('lanes', []).append(lane_id)
         kind = {'優先': 'priority', '推測': 'guess', '未検証': 'unverified'}.get(label, 'plain')
@@ -731,15 +726,13 @@ def render_items(title, lines, ctx=None):
             else:
                 out.append(f'<div class="{cls}"{attrs}><div class="item-head">{head}</div></div>')
         out.append('</section>')
-        if label != '優先':
-            folded += out[start:]
-            del out[start:]
-    if folded:
-        count = sum(len(v) for k, v in groups.items() if k != '優先')
-        name = '残りの項目' if '優先' in groups else '項目'
-        out.append(fold(f'{name} {count} 件', '\n'.join(folded)))
     out.append('</div>')
-    return '\n'.join(out)
+    out_text = '\n'.join(out)
+    # 節を畳んでも、優先の項目と前回から増えた項目があることは帯で分かるようにする
+    prio = f' <span class="tag priority">優先 {len(groups["優先"])}</span>' if '優先' in groups else ''
+    fresh = out_text.count('<span class="tag tag-blue">新</span>') if prev is not None else 0
+    prio += f' <span class="tag tag-blue">新 {fresh}</span>' if fresh else ''
+    return fold(f'項目 {len(rows)} 件{prio}', out_text)
 
 
 def gone_html(prev, items):
@@ -753,36 +746,25 @@ def gone_html(prev, items):
             f'<ul>{names}</ul></details>')
 
 
-def fits_pair(block: str) -> bool:
-    """広い画面で横に並べてよい節か。自由な節のうち、小さい図か小さい表が 1 つだけで、文章が短いもの。"""
-    if '<h2 class="sec">' not in block or re.search(r'<pre\b|<details class="rest"|<h3\b|class="bar-row"', block):
-        return False
-    content = block.split('</h2>', 1)[1]
-    svgs = re.findall(r'<svg\b[^>]*>', content)
-    tables = re.findall(r'<table\b.*?</table>', content, flags=re.DOTALL)
-    if len(svgs) + len(tables) != 1:
-        return False
-    if svgs:
-        box = re.search(r'viewBox="[\d.-]+ [\d.-]+ ([\d.]+)', svgs[0])
-        if not box or float(box.group(1)) > PAIR_FIGURE:
-            return False
-    elif tables[0].count('<tr>') > PAIR_TABLE[0] or len(re.findall(r'<th[ >]', tables[0])) > PAIR_TABLE[1]:
-        return False
-    text = re.sub(r'<(svg|table|details|button)\b.*?</\1>', '', content, flags=re.DOTALL)
-    return CHECK.visible_len(text) <= PAIR_TEXT
+ITEMS_RE = re.compile(r'^項目(\s*[:：]|$)')
 
 
-def pair_blocks(blocks):
-    """小さい図・表の節が続いたら 2 つずつ組にする。広い画面でだけ横に並び、狭い画面では今までどおり縦に並ぶ。"""
-    out, i = [], 0
-    while i < len(blocks):
-        if i + 1 < len(blocks) and fits_pair(blocks[i]) and fits_pair(blocks[i + 1]):
-            out.append(f'<div class="pair">\n{blocks[i]}\n{blocks[i + 1]}\n</div>')
-            i += 2
-        else:
-            out.append(blocks[i])
-            i += 1
-    return out
+def render_section(title, lines, ctx):
+    """1 節分の HTML。要判断のほかはすべて畳む。"""
+    if title.startswith('要判断'):
+        return render_decision(title, lines)
+    if ITEMS_RE.match(title):
+        return render_items(title, lines, ctx)
+    if title == '独断で決めたこと':
+        return render_choices_made(lines)
+    if title == '注意点':
+        notes = [f'<li>{inline(" ".join(i))}</li>' for i in bullets(lines)]
+        return fold(f'注意点 {len(notes)} 件', '<div class="warn"><ul>' + ''.join(notes) + '</ul></div>')
+    if title.startswith('付録'):
+        summary = re.sub(r'^付録\s*[:：]?\s*', '', title) or '経緯'
+        text = '\n'.join(lines).strip('\n')
+        return f'<details><summary>{inline(summary)}</summary><pre>{html.escape(text, quote=False)}</pre></details>'
+    return fold(inline(title), f'<div class="content">\n{render_blocks(lines)}\n</div>')  # 自由な節
 
 
 def render_body(src: str, prev=None, ctx=None):
@@ -794,12 +776,17 @@ def render_body(src: str, prev=None, ctx=None):
     ctx = ctx if ctx is not None else {}
     ctx['prev'] = prev
     sections = split_sections(unescape_fences(src))
-    body, concl = render_head(sections[0][1])
+    errors = []  # 書式の誤りは節ごとに集め、最後にまとめて知らせる (1 つずつ直して作り直す往復を減らす)
+    try:
+        body, concl = render_head(sections[0][1])
+    except InputError as e:
+        body, concl = [], ''
+        errors.append(str(e))
     head_len = len(body)
     decisions = []
     toc = []
     n_dec = sum(1 for t, _ in sections[1:] if t.startswith('要判断'))
-    seen = free = 0
+    seen = 0
     for n, (title, lines) in enumerate(sections[1:], 1):
         sid = f'sec-{n}'
         gist = ''
@@ -809,43 +796,29 @@ def render_body(src: str, prev=None, ctx=None):
                 title, gist = (s.strip() for s in m.groups())
             title = title.replace('\\|', '|')
             if len(plain(gist)) > GIST:
-                raise InputError(f'見出しの要約は {GIST} 字まで: {gist[:40]}')
+                errors.append(f'見出しの要約は {GIST} 字まで: {gist[:40]}')
+            if not gist and not title.startswith('付録'):  # 付録は見出しに中身と分量を書く
+                ctx.setdefault('no_gist', []).append(title)
+        try:
+            part = render_section(title, lines, ctx)
+        except InputError as e:
+            errors.append(str(e))
+            continue
         if title.startswith('要判断'):
-            part = render_decision(title, lines)
             ctx.setdefault('first_dec', sid)
             seen += 1
             if seen == n_dec:  # 最後の要判断の下に、選んだ案で返答するボタンを 1 つだけ置く
                 part += '\n<div class="reply-all"><button type="button" class="copy reply-all-btn">返答をコピー</button></div>'
-        elif re.match(r'^項目(\s*[:：]|$)', title):
-            part = render_items(title, lines, ctx)
-        elif title == '独断で決めたこと':
-            part = render_choices_made(lines)
-        elif title == '注意点':
-            notes = [f'<li>{inline(" ".join(i))}</li>' for i in bullets(lines)]
-            part = fold(f'注意点 {len(notes)} 件', '<div class="warn"><ul>' + ''.join(notes) + '</ul></div>')
-        elif title.startswith('付録'):
-            summary = re.sub(r'^付録\s*[:：]?\s*', '', title) or '経緯'
-            text = '\n'.join(lines).strip('\n')
-            part = f'<details><summary>{inline(summary)}</summary><pre>{html.escape(text, quote=False)}</pre></details>'
-        else:  # 自由な節: 普通の Markdown として描く
-            content = f'<div class="content">\n{render_blocks(lines)}\n</div>'
-            free += 1
-            # 決めてもらうシートでは、判断の材料になる最初の節と図のある節だけを開いておく
-            if n_dec and free > 1 and not re.search(r'<svg\b|class="mermaid"', content):
-                part = fold(inline(title), content)
-            else:
-                part = f'<h2 class="sec">{inline(title)}</h2>\n{content}'
-        is_items = part.startswith('<div class="lanes"')
-        if is_items and not part.startswith('<div class="lanes">\n<details class="fold">'):  # 全部畳むときは畳みの見出しが帯になる
-            part = f'<h2 class="sec">項目</h2>\n{part}'
-        if gist:  # 見出しの帯の 2 行目。畳んだ節も、開かずに中身が分かるようにする
-            part = re.sub(r'(?=</h2>|</summary>)', lambda _: f'<span class="gist">{inline(gist)}</span>', part, count=1)
+        if gist:  # 見出しの帯の 2 行目。要判断のほかの節はすべて畳むので、開かずに読めるのはここまで
+            part = re.sub(r'(?=</summary>)', lambda _: f'<span class="gist">{inline(gist)}</span>', part, count=1)
         # data-title は、コメントがどの節へのものかを返答に書くために SHEET_JS が読む
         name = html.escape(plain(re.sub(r'^(要判断|付録)\s*[:：]\s*', '', title)).replace('`', ''))
         (decisions if title.startswith('要判断') else body).append(f'<div class="block" id="{sid}" data-title="{name}">\n{part}\n</div>')
         toc.append((sid, title))
-        if is_items:
+        if ITEMS_RE.match(title):
             ctx['last_items'] = len(body) - 1
+    if errors:
+        raise InputError('\n  書式の誤り — '.join(errors + missing_gists(ctx)))
     gone = gone_html(prev, ctx.get('items', []))
     if gone and 'last_items' in ctx:  # 最後の項目の節の下に置く。項目の節が無ければ本文の最後に置く
         at = ctx['last_items']
@@ -855,7 +828,7 @@ def render_body(src: str, prev=None, ctx=None):
     body[head_len:head_len] = decisions  # 決めてもらう問いは、書いた順に関係なく冒頭 (タイトル・図・要点) の直後に出す
     ctx.update(decisions=n_dec, state=parse_title(sections[0][1])[1], concl=concl)
     words = concl + '\n' + ' '.join(t for _, t in toc)
-    return '\n'.join(pair_blocks(body)), concl, toc, words
+    return '\n'.join(body), concl, toc, words
 
 
 # ---- 静的な判定 --------------------------------------------------------------
@@ -870,6 +843,15 @@ FIGURE_CUES = [
     (re.compile(r'(?:変更|修正)前(?:.|\n)*(?:変更|修正)後|^課題\s*[:：](?:.|\n)*?^修正\s*[:：]', re.M), '前後の比較'),
     (re.compile(r'処理順|順序|の順に'), '処理の順序'),
 ]
+
+
+def missing_gists(ctx):
+    """節は畳んで出すので、要約の無い節は開くまで中身が分からない。"""
+    names = ctx.get('no_gist', [])
+    if not names:
+        return []
+    return [f'要約の無い節が {len(names)} 個 (「{"」「".join(names)}」)。節は畳んで出すので、'
+            f'「## 見出し | 要約 1 文」の形で、その節で分かることを {GIST} 字以内で書く']
 
 
 def suggest_figure(src: str):
@@ -971,10 +953,14 @@ MERMAID = '''<script type="module">
   // 表示側のテーマに合わせるため、prefers-color-scheme ではなく実際の背景の明るさで配色を選ぶ
   const bg = getComputedStyle(document.body).backgroundColor.match(/\\d+(\\.\\d+)?/g) || [255, 255, 255];
   const dark = (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) < 128;
+  let folds = [];
   try {
     const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
     mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict',
                          fontFamily: getComputedStyle(document.body).fontFamily });
+    // 畳みの中では文字の幅を測れないので、描く間だけ開く。読み込みを待つ間に読み手が開いた節は閉じない
+    folds = [...document.querySelectorAll('details:not([open])')].filter((d) => d.querySelector('pre.mermaid'));
+    folds.forEach((d) => { d.open = true; });
     await mermaid.run({ querySelector: 'pre.mermaid' });
     // 横に長い図は元の 7 割までしか縮めず、はみ出すぶんは枠の中で横スクロールさせる
     for (const svg of document.querySelectorAll('pre.mermaid svg')) {
@@ -991,6 +977,8 @@ MERMAID = '''<script type="module">
       note.textContent = '図を描画できませんでした。以下は図の定義です。';
       el.parentNode.insertBefore(note, el);
     }
+  } finally {
+    folds.forEach((d) => { d.open = false; });
   }
 </script>'''
 
@@ -1067,6 +1055,7 @@ SHEET_JS = """<script>
     });
     placeFigButtons();
     window.addEventListener('resize', placeFigButtons);
+    document.addEventListener('toggle', placeFigButtons, true);  // 畳みの中の図は、開くまで幅が 0
     // 案の行を押す (Enter・Space でも) と、その問いの中で選んだ案が入れ替わる
     function pick(choice) {
       choice.parentNode.querySelectorAll('.choice').forEach(function (c) { c.classList.remove('picked'); c.setAttribute('aria-checked', 'false'); });
@@ -1133,6 +1122,10 @@ SHEET_JS = """<script>
     function showReply() {
       var n = written().length, picked = asks.filter(function (a) { return a.say; }).length;
       bar.hidden = !n && !picked;
+      // 閉じた節の中に書いたコメントも返答に入るので、あることを帯に出す
+      document.querySelectorAll('main .block').forEach(function (block) {
+        block.classList.toggle('has-notes', written().some(function (w) { return w.el.closest('details') && block.contains(w.el); }));
+      });
       count.textContent = [picked && '選択 ' + picked + ' 件', n && 'コメント ' + n + ' 件'].filter(Boolean).join('、');
     }
     document.querySelectorAll('main .block[data-title]').forEach(function (block) {
@@ -1626,6 +1619,7 @@ def main():
     page = wrap(body, concl, toc, layout, meta, ctx, kind, sid)
     # 書く前に検査する。NG のシートは保存先にも一覧にも残さない (scratch と --out には直す材料として書く)
     errors, warns, _, _ = CHECK.check_sheet(page)
+    errors = errors + missing_gists(ctx)
     warns = warns + broken_sources(src)
     hint = suggest_figure(src)
     if hint and not errors:
