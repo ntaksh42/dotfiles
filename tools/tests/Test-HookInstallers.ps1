@@ -45,7 +45,7 @@ try {
         (ConvertFrom-Json ($out -join '')).hookSpecificOutput.permissionDecision -eq 'deny'
     }
 
-    Test-Case 'Quality installer registers its four hooks once each and keeps others' {
+    Test-Case 'Quality installer registers its five hooks once each and keeps others' {
         $claudeDir = Join-Path $scratch 'quality'
         New-Item -ItemType Directory -Path $claudeDir -Force | Out-Null
         $old = @{ hooks = @{ Stop = @(@{ hooks = @(@{ type = 'command'; command = 'node'; args = @('other.mjs') }) }) } }
@@ -62,7 +62,9 @@ try {
         (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\review-check.mjs')) -and
         (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\deploy-check.mjs')) -and
         @($stop | Where-Object { @($_.hooks.args) -match 'context-hint\.mjs$' }).Count -eq 1 -and
-        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\context-hint.mjs'))
+        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\context-hint.mjs')) -and
+        @($hooks.UserPromptSubmit | Where-Object { @($_.hooks.args) -match 'correction-log\.mjs$' }).Count -eq 1 -and
+        (Test-Path -LiteralPath (Join-Path $claudeDir 'hooks\correction-log.mjs'))
     }
 
     Test-Case 'Codex installer registers Stop, PreToolUse, UserPromptSubmit and SessionStart(compact)' {

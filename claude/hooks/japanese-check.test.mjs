@@ -47,6 +47,45 @@ test('PR・Issue の本文と複数行のコミットメッセージは止め、
   assert.equal(needsSkill('Bash', { command: 'gh pr view 1  # 確認する' }), false)
 })
 
+test('1 行のコミットは、トレーラーや後ろのコマンドがあっても通す', () => {
+  const trailer = 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
+  for (const command of [
+    `git commit -qm "fix: 直す\n\n${trailer}" && git log --oneline -1`,
+    `git commit -q -m "直す" -m "${trailer}"; git status -sb`,
+    `git add -A && git commit -q -F - <<'EOF'\n直す\n\nCloses #915\n${trailer}\nEOF\ngit log -1`,
+    `git commit -m "$(cat <<'EOF'\n直す\n\n${trailer}\nEOF\n)"`,
+    `git commit -m @'\n直す\n\n${trailer}\n'@`,
+    'git commit -qm "直す"\ngit status --short',
+    'git commit -m "直す" && git tag -a v1 -m "リリースする"',
+    'git commit -m "直す" a && git commit -m "足す" b',
+  ]) assert.equal(needsSkill('Bash', { command }), false, command)
+})
+
+test('トレーラーのほかに本文があるコミットは止める', () => {
+  const trailer = 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
+  for (const command of [
+    `git commit -qm "直す\n\n理由を書きます\n\n${trailer}"`,
+    `git commit -q -F - <<'EOF'\n直す\n\n理由です\n${trailer}\nEOF`,
+    `git commit -m @'\n直す\n\n理由です\n'@`,
+    'git commit -m "review-check: 差分を書く\n\n理由を書きます"',
+    'git commit -m "直す\n\nFixes #12 の原因を説明します"',
+    `cat <<'EOF' | git commit -F -\n直す\n\n理由です\nEOF`,
+    `git commit -m "直す" && git commit -F - <<'EOF'\n足す\n\n理由です\nEOF`,
+    `git commit -m "$(cat <<'EOF'\n直す\n\n理由です\nEOF\n)"`,
+    'git commit -m 直す -m 理由を書きます',
+    "git commit -m $'直す\n\n理由です'",
+    "git commit -F - <<< '直す\n\n理由です'",
+    "# don't push yet\ngit commit -m '直す\n\n理由です'",
+    "git commit -m 'it'\\''s' -m '理由です'",
+    'git commit -m "直す" `\n  -m "理由を書きます"',
+    'git commit -m "直す `"x`"\n\n理由です"',
+  ]) assert.equal(needsSkill('Bash', { command }), true, command)
+})
+
+test('スクリプトの中に git commit と書いてあるだけなら通す', () => {
+  assert.equal(needsSkill('Bash', { command: "cat > /tmp/a.mjs <<'E'\nif (/git commit/.test(c)) n++\n// 数える\nE\nnode /tmp/a.mjs" }), false)
+})
+
 test('isMultilineCommit は git commit より前の改行を数えない', () => {
   assert.equal(isMultilineCommit('cd x\ngit commit -m "a"'), false)
 })
