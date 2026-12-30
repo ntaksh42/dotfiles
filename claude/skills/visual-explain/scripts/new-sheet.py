@@ -215,7 +215,13 @@ def broken_sources(src: str):
             path, _ = source_path(part)
             if not path:
                 out.append(f'根拠「{part}」のファイルが無い — リポジトリのルートからのパスか確かめる')
-            elif int(m.group(3) or m.group(2)) > len(path.read_bytes().splitlines()):
+                continue
+            try:
+                count = len(path.read_bytes().splitlines())
+            except OSError:   # 読めないファイルのためにシートの生成を止めない
+                continue
+            first, last = int(m.group(2)), int(m.group(3) or m.group(2))
+            if not 1 <= first <= last <= count:
                 out.append(f'根拠「{part}」の行が無い — 今のコードで行番号を確かめる')
     return list(dict.fromkeys(out))
 
@@ -653,7 +659,7 @@ def render_choices_made(lines):
         name, body = m.groups()
         alts = [a.group(1).strip() for a in alts]
         out.append(f'<div class="item" data-name="{html.escape(plain(name))}" data-alts="{html.escape(json.dumps([plain(a) for a in alts], ensure_ascii=False))}">'
-                   f'<div class="item-head"><strong class="item-name">{inline(name)}</strong><span class="item-body">{inline(body)}</span></div>'
+                   f'<div class="item-head"><strong class="item-name">{inline(name)}</strong><span class="item-body chosen">{inline(body)}</span></div>'
                    + ''.join(f'<p class="item-alt">別案: {inline(a)}</p>' for a in alts) + '</div>')
     if not out:
         raise InputError('「## 独断で決めたこと」に項目が無い。決めたことが無ければ節ごと省く')
@@ -798,7 +804,10 @@ def render_body(src: str, prev=None, ctx=None):
         sid = f'sec-{n}'
         gist = ''
         if not title.startswith('要判断'):  # 要判断の見出しは問いなので、要約を付けない
-            title, _, gist = (s.strip() for s in title.partition(' | '))
+            # コード表記の中の縦棒では分けない。それ以外の縦棒は `\\|` と書けば残せる
+            if m := re.fullmatch(r'((?:`[^`]*`|[^`])+?) \| (.+)', title):
+                title, gist = (s.strip() for s in m.groups())
+            title = title.replace('\\|', '|')
             if len(plain(gist)) > GIST:
                 raise InputError(f'見出しの要約は {GIST} 字まで: {gist[:40]}')
         if title.startswith('要判断'):
@@ -832,7 +841,7 @@ def render_body(src: str, prev=None, ctx=None):
         if gist:  # 見出しの帯の 2 行目。畳んだ節も、開かずに中身が分かるようにする
             part = re.sub(r'(?=</h2>|</summary>)', lambda _: f'<span class="gist">{inline(gist)}</span>', part, count=1)
         # data-title は、コメントがどの節へのものかを返答に書くために SHEET_JS が読む
-        name = html.escape(plain(re.sub(r'^(要判断|付録)\s*[:：]\s*|(?<=^項目)\s*[:：].*', '', title)).replace('`', ''))
+        name = html.escape(plain(re.sub(r'^(要判断|付録)\s*[:：]\s*', '', title)).replace('`', ''))
         (decisions if title.startswith('要判断') else body).append(f'<div class="block" id="{sid}" data-title="{name}">\n{part}\n</div>')
         toc.append((sid, title))
         if is_items:
@@ -845,7 +854,7 @@ def render_body(src: str, prev=None, ctx=None):
         body.append(gone)
     body[head_len:head_len] = decisions  # 決めてもらう問いは、書いた順に関係なく冒頭 (タイトル・図・要点) の直後に出す
     ctx.update(decisions=n_dec, state=parse_title(sections[0][1])[1], concl=concl)
-    words = concl + '\n' + ' '.join(t for t, _ in sections[1:])
+    words = concl + '\n' + ' '.join(t for _, t in toc)
     return '\n'.join(pair_blocks(body)), concl, toc, words
 
 
@@ -1148,7 +1157,7 @@ SHEET_JS = """<script>
         var all = asks.filter(function (a) { return a.act === kind[1]; });
         var rows = all.filter(function (a) { return a.say; }).map(function (a) { return '- ' + a.say; });
         var left = all.filter(function (a) { return !a.say; }).map(function (a) { return '「' + a.name + '」'; });
-        if (rows.length && left.length) rows.push('- 未選択: ' + left.join(''));
+        if (left.length) rows.push('- 未選択: ' + left.join(''));
         if (rows.length) out.push(kind[0] + ':\\n' + rows.join('\\n'));
       });
       if (said.length) out.push('コメント:\\n' + said.map(function (n) {

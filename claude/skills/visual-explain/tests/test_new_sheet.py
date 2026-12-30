@@ -659,9 +659,9 @@ class NewSheetTest(unittest.TestCase):
     def test_broken_sources_are_reported(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(ns, 'repo_root', lambda: Path(d)):
             (Path(d) / 'a.py').write_text('1\n2\n', encoding='utf-8')
-            src = '## 項目\n- a: b\n  根拠: a.py:2, a.py:1-3、`no.py:1`、[x.py:9](https://e.x)\n```\n  根拠: z.py:1\n```\n'
+            src = '## 項目\n- a: b\n  根拠: a.py:2, a.py:1-3、`no.py:1`、a.py:0、[x.py:9](https://e.x)\n```\n  根拠: z.py:1\n```\n'
             found = ns.broken_sources(src)
-        self.assertEqual(len(found), 2, found)
+        self.assertEqual(len(found), 3, found)
         self.assertIn('a.py:1-3」の行が無い', found[0])
         self.assertIn('no.py:1」のファイルが無い', found[1])
 
@@ -675,9 +675,28 @@ class NewSheetTest(unittest.TestCase):
         with self.assertRaises(ns.InputError):
             ns.build('# 対応不要 | x\n## 一 | ' + 'あ' * 41 + '\n本文\n', 'R')
 
+    def test_pipe_in_heading_code_is_not_a_gist(self):
+        page = ns.build('# 対応不要 | x\n## 付録: `git log | head` の出力\nlog\n## a \\| b | 要約\n本文\n', 'R')
+        self.assertIn('<summary><code>git log | head</code> の出力</summary>', page)
+        self.assertIn('a | b<span class="gist">要約</span></h2>', page)
+
+    def test_gist_does_not_decide_kind(self):
+        words = ns.render_body('# 対応不要 | x\n## 結果 | エラーは 0 件\n本文\n')[3]
+        self.assertEqual(ns.infer_kind(words), 'investigation')
+
+    def test_unreadable_source_does_not_stop_the_sheet(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(ns, 'repo_root', lambda: Path(d)):
+            (Path(d) / 'a.log').write_text('1\n', encoding='utf-8')
+            with mock.patch.object(Path, 'read_bytes', side_effect=PermissionError):
+                self.assertEqual(ns.broken_sources('## 項目\n- a: b\n  根拠: a.log:1\n'), [])
+
+    def test_chosen_none_is_not_filler(self):
+        page = ns.build('# 対応不要 | x\n## 独断で決めたこと\n- 互換対応: なし\n  別案: 旧形式も読む\n', 'R')
+        self.assertEqual(checker.check_sheet(page)[1], [])
+
     def test_items_panel_has_one_heading(self):
         page = ns.build('# 要対応 | x\n## 項目: 観点 / 根拠\n- [優先] p: q\n', 'R')
-        self.assertIn('data-title="項目">\n<h2 class="sec">項目</h2>\n<div class="lanes">', page)
+        self.assertIn('data-title="項目: 観点 / 根拠">\n<h2 class="sec">項目</h2>\n<div class="lanes">', page)
         self.assertNotIn('<h2 class="sec">', ns.build('# 対応不要 | x\n## 項目\n- p: q\n', 'R'))
 
     def test_blocks_carry_title_for_comments(self):
