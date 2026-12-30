@@ -1074,7 +1074,7 @@ SHEET_JS = """<script>
       choice.closest('section.decision').setAttribute('data-chosen', '');
     }
     document.querySelectorAll('section.decision .choice').forEach(function (c) {
-      c.addEventListener('click', function (e) { if (!e.target.closest('a')) pick(c); });
+      c.addEventListener('click', function (e) { if (!e.target.closest('a') && window.getSelection().isCollapsed) pick(c); });
       c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c); } });
     });
     // 節ごとのコメント: 節の末尾 (要判断は枠の中) に入力欄を足す。書いたコメントは、返答のコピーに選んだ案と一緒に入る
@@ -1122,7 +1122,10 @@ SHEET_JS = """<script>
       if (it.tagName === 'DETAILS') it.after(row); else it.appendChild(row);  // 閉じた details の中では押せない
       asks.push(ask);
     });
-    function written() { return notes.filter(function (n) { return n.el.value.trim(); }); }
+    function written() {
+      return notes.filter(function (n) { return n.el.value.trim(); })
+        .sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });  // ページに並ぶ順
+    }
     var bar = document.createElement('div'); bar.className = 'reply-bar'; bar.hidden = true;
     var count = document.createElement('span'); count.setAttribute('role', 'status');
     var send = document.createElement('button'); send.type = 'button'; send.className = 'copy'; send.textContent = '返答をコピー';
@@ -1138,6 +1141,105 @@ SHEET_JS = """<script>
     var main = document.querySelector('main');
     noteBox(main, main.querySelector('.meta.foot'), '全体にコメント', '');
     main.appendChild(bar);
+    // 選んだ所へのコメント: 文を選ぶか図の箱を押すと「ここにコメント」を出し、押すと引用つきの入力欄をその近くに足す
+    var marks = window.Highlight && window.CSS && CSS.highlights ? new Highlight() : null;
+    if (marks) CSS.highlights.set('quoted', marks);
+    var spot = null, selTimer = 0;
+    var here = document.createElement('button'); here.type = 'button'; here.className = 'copy quote-btn'; here.textContent = 'ここにコメント'; here.hidden = true;
+    document.body.appendChild(here);
+    function hideHere() { here.hidden = true; spot = null; }
+    function offer(next) { spot = next; here.hidden = false; placeHere(); }
+    function placeHere() {
+      if (!spot) return;
+      var rects = spot.range ? spot.range.getClientRects() : spot.texts[spot.texts.length - 1].getClientRects(), rect = rects[rects.length - 1];
+      if (!rect) { hideHere(); return; }
+      here.style.visibility = rect.bottom < 0 || rect.top > innerHeight ? 'hidden' : '';  // 選んだ所が画面の外にある間は見せない
+      here.style.left = Math.max(8, Math.min(rect.left, document.documentElement.clientWidth - here.offsetWidth - 8)) + 'px';
+      here.style.top = Math.max(8, Math.min(rect.bottom + 6, innerHeight - here.offsetHeight - 8)) + 'px';
+    }
+    function selecting() { var s = window.getSelection(); return !!s && !s.isCollapsed && !!s.toString().trim(); }
+    function tidy(text) {
+      var chars = Array.from(text.replace(/\\s+/g, ' ').trim());
+      return chars.length > 60 ? chars.slice(0, 59).join('') + '…' : chars.join('');
+    }
+    function offerSelection() {
+      if (!selecting()) { if (spot && spot.range) hideHere(); return; }
+      var sel = window.getSelection(), range = sel.getRangeAt(0).cloneRange(), node = range.startContainer;
+      var el = node.nodeType === 1 ? node : node.parentElement;
+      if (!el || el === main || !main.contains(el) || !main.contains(range.endContainer) || el.closest('.comment, .item-ask, .reply-bar')) { hideHere(); return; }
+      offer({ el: el, quote: tidy(sel.toString()), range: range });
+    }
+    function offerFigure(e) {
+      var svg = e.target.closest('svg');
+      if (!svg || selecting() || e.target.closest('a')) return;
+      var box = null, area = Infinity;
+      svg.querySelectorAll('rect').forEach(function (r) {
+        var b = r.getBoundingClientRect();
+        if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom && b.width * b.height < area) { box = b; area = b.width * b.height; }
+      });
+      var texts = !box ? [] : Array.prototype.filter.call(svg.querySelectorAll('text'), function (t) {
+        var b = t.getBoundingClientRect(), x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2;
+        return !t.closest('.badge') && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      });
+      // 窓のように文字の多い枠では、枠全体でなく押した文字だけを指す
+      if (!texts.length || texts.length > 3) { var hit = e.target.closest('text'); texts = hit && !hit.closest('.badge') ? [hit] : []; }
+      if (!texts.length) return;
+      offer({ el: svg, fig: true, texts: texts, quote: tidy(texts.map(function (t) { return t.textContent; }).join(' ')) });
+    }
+    function quoteBox(s) {
+      var block = s.el.closest('.block'), name = block ? block.dataset.title : '';
+      // 同じ言葉が別の場所にもあるので、文字列でなく選んだ場所で見分ける
+      var same = notes.filter(function (n) {
+        if (!n.spot) return false;
+        if (s.fig) return n.spot.fig && n.spot.texts[0] === s.texts[0];
+        return n.spot.range && !n.spot.range.compareBoundaryPoints(0, s.range) && !n.spot.range.compareBoundaryPoints(2, s.range);
+      })[0];
+      if (same) { same.el.focus(); return; }
+      var row = document.createElement('div'); row.className = 'comment quoted-comment';
+      var head = document.createElement('div'); head.className = 'quote-head';
+      var q = document.createElement('q'); q.textContent = s.quote;
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'copy'; x.textContent = '取り消す';
+      var ta = document.createElement('textarea'); ta.rows = 2; ta.setAttribute('aria-label', '「' + s.quote + '」へのコメント');
+      head.appendChild(q); head.appendChild(x); row.appendChild(head); row.appendChild(ta);
+      // 開閉する項目の中を選んだときは、閉じても見えるよう項目の外 (返答のボタンがあればその後ろ) に置く
+      var at = s.el.closest('details.item') || s.el;
+      while (at.parentElement && !at.parentElement.matches('main, .block, .content, .lanes, .lane, .warn, .decision, details.fold')) at = at.parentElement;
+      if (at.nextElementSibling && at.nextElementSibling.classList.contains('item-ask')) at = at.nextElementSibling;
+      if (block && at.matches('summary, h2, h3')) block.appendChild(row); else at.after(row);
+      // 表では同じ言葉のセルが並ぶので、どの行かが分かるよう行の先頭のセルを添える
+      var tr = s.el.closest('tbody tr'), lead = tr ? tidy(tr.cells[0].textContent) : '';
+      var note = { name: name, quote: s.quote, fig: !!s.fig, spot: s, row: lead !== s.quote ? lead : '', el: ta };
+      notes.push(note);
+      if (s.range && marks) marks.add(s.range);
+      (s.texts || []).forEach(function (t) { t.classList.add('quoted'); });
+      ta.addEventListener('input', showReply);
+      x.addEventListener('click', function () {
+        notes.splice(notes.indexOf(note), 1); row.remove();
+        if (s.range && marks) marks.delete(s.range);
+        (s.texts || []).forEach(function (t) { t.classList.remove('quoted'); });
+        showReply();
+      });
+      ta.focus();
+    }
+    here.addEventListener('pointerdown', function (e) { e.preventDefault(); });  // 押しても選択を消さない
+    here.addEventListener('click', function () {
+      var s = spot; hideHere();
+      if (!s) return;
+      window.getSelection().removeAllRanges();
+      quoteBox(s);
+    });
+    document.addEventListener('selectionchange', function () { clearTimeout(selTimer); selTimer = setTimeout(offerSelection, 200); });
+    document.addEventListener('pointerdown', function (e) { if (e.target !== here) hideHere(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideHere(); });
+    window.addEventListener('scroll', placeHere, true);
+    window.addEventListener('resize', placeHere);
+    main.addEventListener('click', offerFigure);
+    // 文を選ぶためのドラッグの終わりで、畳みを開閉しない
+    main.addEventListener('click', function (e) { if (e.detail && selecting() && e.target.closest('summary')) e.preventDefault(); });
+    function place(n) {
+      if (!n.name && !n.quote) return '全体';
+      return (n.name ? '「' + n.name + '」' : '') + (n.name && n.quote ? 'の' : '') + (n.fig ? '図の' : '') + (n.row ? '「' + n.row + '」の行の' : '') + (n.quote ? '「' + n.quote + '」' : '');
+    }
     function replyText() {
       var picks = [], said = written();
       document.querySelectorAll('section.decision').forEach(function (sec) {
@@ -1161,7 +1263,7 @@ SHEET_JS = """<script>
         if (rows.length) out.push(kind[0] + ':\\n' + rows.join('\\n'));
       });
       if (said.length) out.push('コメント:\\n' + said.map(function (n) {
-        return '- ' + (n.name ? '「' + n.name + '」' : '全体') + ': ' + n.el.value.trim().replace(/\\r?\\n/g, '\\n  ');
+        return '- ' + place(n) + ': ' + n.el.value.trim().replace(/\\r?\\n/g, '\\n  ');
       }).join('\\n'));
       return out.join('\\n\\n');
     }

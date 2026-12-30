@@ -140,6 +140,64 @@ class BrowserTest(unittest.TestCase):
             warns, _, _ = rc.check(path)
         self.assertTrue(any('最初の画面' in w for w in warns), warns)
 
+    def run_in_page(self, src, script):
+        """シートを開いてスクリプトを動かし、script が out に入れた値を返す。"""
+        probe = """<script>addEventListener('load', async function () {
+  var out = {}, wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: function (t) { out.reply = t; return Promise.resolve(); } } });
+  var here = document.querySelector('.quote-btn');
+  function range(el) { var r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); }
+  function type(text) { var t = document.activeElement; t.value = text; t.dispatchEvent(new Event('input')); }
+  function hit(el) { var b = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: b.left + 4, clientY: b.top + 4 })); }
+  try { """ + script + """ } catch (e) { out.error = String(e); }
+  var pre = document.createElement('pre'); pre.id = 'render-check'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
+});</script></body>"""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            path = Path(tmp) / 'page.html'
+            path.write_text(ns.build(src, 'test').replace('</body>', probe), encoding='utf-8')
+            proc = rc.launch(rc.find_browser(), rc.DESKTOP, ['--virtual-time-budget=6000', '--dump-dom'], path.as_uri(), f'{tmp}/profile')
+            try:
+                out = rc.measured(proc.communicate(timeout=60)[0])
+            finally:
+                proc.kill()
+        self.assertIsNotNone(out)
+        self.assertNotIn('error', out)
+        return out
+
+    def test_comment_on_selected_text_and_figure_box(self):
+        src = sheet('```flow', '保存する -> !検査する', '```', '## 要判断: 上限', '推奨: 5 回 — 短い', '他案: 8 回 — 長い / 遅い',
+                    '## 原因', '再試行は 3 回まで。', '', '別の段落。')
+        out = self.run_in_page(src, """
+    var p = document.querySelector('.block[data-title="原因"] p');
+    range(p); await wait(400); out.shown = !here.hidden; here.click();
+    out.after = p.nextElementSibling.className; type('5 回にして');
+    var box = Array.from(document.querySelectorAll('.lead svg text')).find(function (t) { return t.textContent.indexOf('検査する') >= 0; });
+    hit(box); out.figShown = !here.hidden; here.click(); type('先にやる');
+    var alt = document.querySelector('.choice.alt');
+    range(alt); hit(alt); out.dragPicked = alt.classList.contains('picked');
+    getSelection().removeAllRanges(); hit(alt); out.clickPicked = alt.classList.contains('picked');
+    document.querySelector('.reply-bar button').click(); await wait(50); out.first = out.reply;
+    document.querySelectorAll('.quoted-comment .quote-head button').forEach(function (b) { b.click(); });
+    out.left = document.querySelectorAll('.quoted-comment, svg .quoted').length; out.bar = document.querySelector('.reply-bar').hidden;""")
+        self.assertTrue(out['shown'] and out['figShown'], out)
+        self.assertIn('quoted-comment', out['after'])
+        self.assertIn('コメント:\n- 図の「検査する」: 先にやる\n- 「原因」の「再試行は 3 回まで。」: 5 回にして', out['first'])
+        self.assertFalse(out['dragPicked'])   # 案の文を選んだだけでは、案を選んだことにしない
+        self.assertTrue(out['clickPicked'])
+        self.assertEqual((out['left'], out['bar']), (0, True))
+
+    def test_same_words_in_two_cells_are_separate(self):
+        out = self.run_in_page(sheet('## 原因', '| 箇所 | 状態 |', '|---|---|', '| 保存 | 未対応 |', '| 検査 | 未対応 |'), """
+    var cells = document.querySelectorAll('tbody tr td:last-child');
+    range(cells[0]); await wait(400); window.dispatchEvent(new Event('scroll')); out.kept = !here.hidden; here.click(); type('A');
+    range(cells[1]); await wait(400); here.click(); type('B');
+    range(cells[1]); await wait(400); here.click(); out.boxes = document.querySelectorAll('.quoted-comment').length;
+    document.querySelector('.reply-bar button').click(); await wait(50);""")
+        self.assertTrue(out['kept'])
+        self.assertEqual(out['boxes'], 2)   # 同じ場所をもう一度選んだときは増やさない
+        self.assertIn('「原因」の「保存」の行の「未対応」: A', out['reply'])
+        self.assertIn('「原因」の「検査」の行の「未対応」: B', out['reply'])
+
 
 if __name__ == '__main__':
     unittest.main()
