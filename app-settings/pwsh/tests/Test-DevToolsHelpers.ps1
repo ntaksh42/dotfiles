@@ -1338,7 +1338,7 @@ try {
     function Test-DevToolRemoteFilesUpToDate { param($Tool) if ($Tool.Name -in $script:fakeStaleTools) { $false } else { $script:fakeRemote } }
     function Test-DevToolRemoteTreeUpToDate { param($Tool) if ($Tool.Name -in $script:fakeStaleTools) { $false } else { $script:fakeRemote } }
     $script:fakeStaleTools = @(); $script:fakeRemote = $true
-    $deployCommands = @('claude', 'node', 'code', 'agy', 'uv')
+    $deployCommands = @('claude', 'node', 'code', 'uv')
     Set-CmdAvailable -Present $deployCommands
     $deploy = {
         param($claudeText, $codexText)
@@ -1359,13 +1359,13 @@ try {
     }
     Test-Case 'Test-DotfilesDeployment: stale skills and hooks report 古い, and tools without their command are left out' {
         $script:fakeStaleTools = @('dotfiles skills', 'reply-check hook')
-        Set-CmdAvailable -Present 'claude', 'node', 'code', 'uv' -Absent 'agy'
+        Set-CmdAvailable -Present 'claude', 'node', 'code' -Absent 'uv'
         $r = & $deploy 'rules' 'rules'
         $script:fakeStaleTools = @()
         Set-CmdAvailable -Present $deployCommands
         $stale = @($r.Rows | Where-Object Status -eq '古い')
         ($stale.Target -join ',') -ceq 'dotfiles skills,reply-check hook' -and $stale[0].Fix -eq 'Install-DevTools' -and
-        'Antigravity CLI hooks' -notin $r.Rows.Target
+        'MCP servers' -notin $r.Rows.Target
     }
     Test-Case 'Save-DotfilesDeploymentStatus writes only stale rows, keeps the file when offline, and Clear removes it' {
         $la = New-Scratch

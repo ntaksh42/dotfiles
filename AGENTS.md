@@ -58,6 +58,7 @@ claude plugin eval claude/skills --ablation none --runs 1 --no-publish --tag sho
 
 - hook のインストーラ（`tools/Install-*Hook*.ps1`）は既存の hooks を残し、自分の登録だけを置き換える。hook が import する `claude/hooks/transcript.mjs` も同じフォルダへ置く
 - Codex の hook（`tools/Install-CodexHooks.ps1`）は、`Install-DevTools` が `-TrustDotfilesHooks` で自動承認する。スイッチなしで単体実行したときだけ、Codex の `/hooks` で承認し直す
+- Antigravity の hook（`tools/Install-AgyHooks.ps1`）は `Install-DevTools` の対象にしない。使う端末でだけ手で実行し、`~/.gemini/config/hooks.json` の `dotfiles-checks` を `enabled: true` にする。`Test-DotfilesDeployment` も見ないので、`agy-check.mjs` やそこから呼ぶ hook を変えたら、その端末で実行し直す
 - `tools/Install-McpServers.ps1` は uv が要る。`-Check` で差分だけ見られる
 - `Set-WindowsSettings` の HKLM 項目は管理者権限が要る。`-Check` で差分だけ見られる
 
