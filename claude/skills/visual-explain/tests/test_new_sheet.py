@@ -69,10 +69,13 @@ class NewSheetTest(unittest.TestCase):
         for lang in ('svg', 'compare', 'mermaid'):
             fig = f'```{lang}\na | 1 -> 2\n```\n'
             self.assertEqual(ns.check_figures(f'# 対応不要 | x\n{fig}再試行する\n'), ([], []))
-            self.assertEqual(ns.check_figures(f'# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n{fig}'), ([], []))
             errors, warns = ns.check_figures(f'# 対応不要 | x\n## 節 | 要約\n{fig}')
             self.assertEqual(errors, [])
             self.assertIn('開くまで見えない', warns[0])
+            self.assertTrue(ns.check_figures(f'# 対応不要 | x\n## 付録: ログ\n{fig}')[0])  # 付録の図は描かれない
+        for fig in ('```\n<svg></svg>\n```\n', '  ```svg\n<svg></svg>\n  ```\n'):
+            self.assertEqual(ns.check_figures('# 対応不要 | x\n' + fig), ([], []))
+        self.assertEqual(ns.check_figures('# 対応不要 | x\n## 進捗 | 85%\n:::bar 移行|85\n')[0], [])
         src = '# 対応不要 | x\n図なし: 値を引く一覧\n'
         self.assertEqual(ns.check_figures(src), ([], []))
         self.assertNotIn('値を引く一覧', ns.build(src, 'R'))

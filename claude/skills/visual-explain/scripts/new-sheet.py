@@ -836,7 +836,7 @@ def render_body(src: str, prev=None, ctx=None):
 
 # ---- 静的な判定 --------------------------------------------------------------
 
-FIGURE_FENCE = re.compile(r'^```(?:' + '|'.join(sorted(FIG.RENDER)) + r'|svg|mermaid)\b', re.M)
+FIGURE_LANGS = {*FIG.RENDER, 'svg', 'mermaid'}
 NO_FIGURE = re.compile(r'^図なし[ \t]*[:：][ \t]*\S', re.M)
 FIGURE_CUES = [
     (re.compile(r'再試行|リトライ|繰り返|ループ|差し戻|やり直'), '戻る・繰り返す動き'),
@@ -858,21 +858,35 @@ def missing_gists(ctx):
             f'「## 見出し | 要約 1 文」の形で、その節で分かることを {GIST} 字以内で書く']
 
 
+def scan_figures(lines, bare=''):
+    """(図のフェンスがあるか, フェンスの外の文) を返す。bare は言語名の無いフェンスの扱い (タイトルの下では svg として描く)。"""
+    drawn, inside, outside = False, False, []
+    for line in lines:
+        if line.lstrip().startswith('```'):
+            drawn = drawn or (not inside and (line.strip()[3:].strip() or bare) in FIGURE_LANGS)
+            inside = not inside
+        elif not inside:
+            outside.append(line)
+    return drawn, '\n'.join(outside)
+
+
 def check_figures(src: str):
     """図の無いシートを止める。返り値は (NG の列, ?? の列)。
 
     図を省くのは、書き手が先頭に「図なし: <理由>」と書いたときだけ。畳まれる節の中にしか図が無ければ、開くまで見えないので知らせる。
     """
-    src = unescape_fences(src)
-    head, *sections = split_sections(src)
-    if any(FIGURE_FENCE.search('\n'.join(lines)) for title, lines in [head, *sections] if not title or title.startswith('要判断')):
+    (_, head), *sections = split_sections(unescape_fences(src))
+    drawn, outside = scan_figures(head, bare='svg')
+    if drawn or NO_FIGURE.search(outside):
         return [], []
-    outside = re.sub(r'^```.*?^```', '', '\n'.join(head[1]), flags=re.M | re.S)
-    if NO_FIGURE.search(outside):
-        return [], []
-    if FIGURE_FENCE.search(src):
-        return [], ['図が畳まれた節の中にしかなく、開くまで見えない。要点を伝える図をタイトルの下に置く']
-    prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
+    prose = [outside]
+    for title, lines in sections:
+        found, text = scan_figures(lines)
+        # 付録は等幅の文字のまま出すので、図の記法があっても描かれない
+        if not title.startswith('付録') and (found or re.search(r'^\s*:::bar\s', text, re.M)):
+            return [], ['図が畳まれた節の中にしかなく、開くまで見えない。要点を伝える図をタイトルの下に置く']
+        prose += [title, text]
+    prose = '\n'.join(prose)
     cue = next((what for pattern, what in FIGURE_CUES if pattern.search(prose)), None)
     return ['図が 1 枚も無い。' + (f'{cue}があるので、それを図にして' if cue else '要点を形で見せる図を') + 'タイトルの下に置く'
             ' (選び方は references/sheet-input.md の「図」)。形にするものが無いときだけ、タイトルの下に「図なし: <理由>」と書く'], []
