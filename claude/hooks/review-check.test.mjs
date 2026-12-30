@@ -1,11 +1,11 @@
 // 実行: node --test claude/hooks/review-check.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { alreadyReviewed, changedFiles, decide, isCommit } from './review-check.mjs'
+import { alreadyReviewed, changedFiles, decide, isCommit, writeDiff } from './review-check.mjs'
 
 function repo(t, files) {
   const dir = mkdtempSync(join(tmpdir(), 'review check '))
@@ -28,6 +28,55 @@ test('3 ファイル以上のコミットは止め、2 ファイルなら通す'
   assert.equal(decide(input(repo(t, ['a', 'b'])), ''), undefined)
 })
 
+test('差し戻すときは、コミットに入る差分をファイルに書き出してパスを渡す', t => {
+  const dir = repo(t, ['a', 'b', '日本 c', 'other'])
+  git(dir, 'add', '-A')
+  git(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x')
+  for (const f of ['a', '日本 c', 'other']) writeFileSync(join(dir, f), `changed ${f}\n`)
+  writeFileSync(join(dir, 'new'), 'x\n')
+  const command = 'git add a "日本 c" new && git commit -m "x"'
+  const reason = decide({ ...input(dir, command), tool_use_id: `test-${process.pid}` }, '').hookSpecificOutput.permissionDecisionReason
+  const path = reason.match(/ファイル (\S.*?\.diff) のパス/)[1]
+  t.after(() => rmSync(path, { force: true }))
+  const text = readFileSync(path, 'utf8')
+  assert.match(text, /^-x\n\+changed a$/m)
+  assert.match(text, /\+changed 日本 c/)
+  assert.match(text, /# 新しいファイル（全文を読む）: .*new$/m)
+  assert.doesNotMatch(text, /changed other/)
+})
+
+test('差分には、add していない編集を入れず、改名は改名として出す', t => {
+  const dir = repo(t, ['a', 'b', 'c'])
+  writeFileSync(join(dir, 'old'), 'one\ntwo\nthree\nfour\n')
+  git(dir, 'add', '-A')
+  git(dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x')
+  git(dir, 'mv', 'old', 'renamed')
+  for (const f of ['a', 'b']) writeFileSync(join(dir, f), 'staged\n')
+  git(dir, 'add', 'a', 'b')
+  writeFileSync(join(dir, 'a'), 'not staged\n')
+  const diffOf = command => {
+    const path = writeDiff(command, dir, `test-rename-${process.pid}`)
+    t.after(() => rmSync(path, { force: true }))
+    return readFileSync(path, 'utf8')
+  }
+  const text = diffOf('git commit -m x')
+  assert.match(text, /rename from old/)
+  assert.match(text, /^\+staged$/m)
+  assert.doesNotMatch(text, /not staged/)
+  writeFileSync(join(dir, 'renamed'), 'one\ntwo\nthree\nedited\n')
+  assert.match(diffOf('git add renamed && git commit -m x'), /rename from old/)
+  const all = diffOf('git add -A && git commit -m x')
+  assert.match(all, /rename from old/)
+  assert.match(all, /^\+not staged$/m)
+})
+
+test('最初のコミットの前など差分を取れないときも、差し戻しは続ける', t => {
+  const dir = repo(t, ['a', 'b', 'c'])
+  git(dir, 'add', '-A')
+  const reason = decide(input(dir), '').hookSpecificOutput.permissionDecisionReason
+  assert.match(reason, /差分を書き出したファイルのパスと、依頼の要件/)
+})
+
 test('コミットに入らない変更は数えない', t => {
   const dir = repo(t, ['a', 'b', 'c', 'd'])
   assert.deepEqual(changedFiles('git commit -m x', dir), [])
@@ -35,6 +84,15 @@ test('コミットに入らない変更は数えない', t => {
   git(dir, 'add', 'a')
   assert.deepEqual(changedFiles('git commit -m x', dir), ['a'])
   assert.equal(changedFiles('git add . && git commit -m x', dir).length, 4)
+})
+
+test('git add の対象をパスで絞ったときは、その範囲だけを数える', t => {
+  const dir = repo(t, ['a', 'b'])
+  mkdirSync(join(dir, 'sub'))
+  writeFileSync(join(dir, 'sub', 'c'), 'x\n')
+  assert.deepEqual(changedFiles('git add -A sub && git commit -m x', dir), ['sub/c'])
+  assert.deepEqual(changedFiles('cd sub && git add . && git commit -m x', dir), ['sub/c'])
+  assert.equal(changedFiles('git add -A && git commit -m x', dir).length, 3)
 })
 
 test('commit -am は追跡中の変更だけを数える', t => {

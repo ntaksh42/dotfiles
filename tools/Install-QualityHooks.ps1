@@ -1,9 +1,10 @@
-# claude/hooks/ の次の 4 本を ~/.claude/hooks/ へ置いて登録する。import する transcript.mjs も同じフォルダへ置く。
+# claude/hooks/ の次の 5 本を ~/.claude/hooks/ へ置いて登録する。import する transcript.mjs も同じフォルダへ置く。
 #   syntax-check: PostToolUse。編集したファイルの構文を確かめる
 #   review-check: PreToolUse。3 ファイル以上のコミットの前に査読を促す
 #   deploy-check: SessionStart。配置が GitHub の main より古いことを知らせる
 #   context-hint: Stop。コンテキストの残りが少ないことを知らせる
-# 既存の hooks は残し、この 4 本の登録だけを exec form で置き換える。
+#   correction-log: UserPromptSubmit。訂正らしい入力を 2 週間だけ手元に記録する
+# 既存の hooks は残し、この 5 本の登録だけを exec form で置き換える。
 # 使い方: pwsh -NoProfile -File tools/Install-QualityHooks.ps1 [-ClaudeDir <path>]
 param(
     [string]$ClaudeDir = (Join-Path $env:USERPROFILE '.claude')
@@ -16,9 +17,10 @@ $hooksDir = Join-Path $ClaudeDir 'hooks'
 $settingsFile = Join-Path $ClaudeDir 'settings.json'
 $targets = @(
     @{ File = 'syntax-check.mjs'; Event = 'PostToolUse'; Matcher = 'Write|Edit|MultiEdit|Bash|PowerShell'; Timeout = 30 }
-    @{ File = 'review-check.mjs'; Event = 'PreToolUse'; Matcher = 'Bash|PowerShell'; Timeout = 15 }
+    @{ File = 'review-check.mjs'; Event = 'PreToolUse'; Matcher = 'Bash|PowerShell'; Timeout = 30 }
     @{ File = 'deploy-check.mjs'; Event = 'SessionStart'; Matcher = 'startup|resume|clear'; Timeout = 10 }
     @{ File = 'context-hint.mjs'; Event = 'Stop'; Matcher = $null; Timeout = 10 }
+    @{ File = 'correction-log.mjs'; Event = 'UserPromptSubmit'; Matcher = $null; Timeout = 10 }
 )
 
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node が見つからない（hook の実行に必要）' }

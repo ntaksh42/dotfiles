@@ -27,6 +27,9 @@ const WRITE_CMDLET = /\b(?:Set-Content|Add-Content|Out-File)\b((?:"[^"]*"|'[^']*
 const INLINE_CODE = /\b(?:python[\d.]*|node|ruby|perl)\s+(?:-\S+\s+)*(?:-\s|-$|-[ce]\b|<<)|\bpython[\d.]*\s+-(?=\s)/m
 const CODE_WRITE = /\bwrite_text\b|\.write\(|\b(?:write|append)File(?:Sync)?\b/
 const IN_PLACE = /\b(?:sed|perl)\s+(?:-\S+\s+)*-\w*i|\[(?:System\.)?IO\.File\]::(?:Write|Append)All/i
+const GIT_COMMIT = /\bgit\s+commit\b/
+const ISSUE = String.raw`[\w./-]*#\d+`
+const TRAILER = new RegExp(String.raw`^\s*(?:(?:Co-Authored-By|Signed-off-by|Reviewed-by|Acked-by):\s.*|(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?):?\s+${ISSUE}(?:\s*,\s*${ISSUE})*\s*)$`, 'i')
 // 本文を書く CLI。gh の pr/issue の create・edit・comment・review、az の repos pr と boards work-item
 const BODY_CLI = /\bgh\s+(pr|issue)\s+(create|edit|comment|review)\b|\baz\s+(repos\s+pr|boards\s+work-item)\b/
 
@@ -34,13 +37,35 @@ export function hasKana(text) {
   return KANA.test(String(text ?? ''))
 }
 
-// git commit のメッセージが複数行か（-m を 2 つ以上、またはメッセージに改行を含む）
+// コマンドに含まれる git commit ごとの、メッセージの行。末尾の段落がトレーラーだけなら、文章ではないので除く。
+// 引用符とヒアドキュメントの中身を番号に置き換えてから区切り、ほかのコマンドの -m や、中身に書かれた git commit と区別する
+function commitMessages(command) {
+  const blocks = []
+  const put = (doc, text) => `\u0001${blocks.push({ doc, text }) - 1}\u0001`
+  const masked = String(command ?? '')
+    .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n([\s\S]*?)\n\s*\2[ \t]*(?=\r?\n|$)/g, (_, q, tag, rest, body) => put(true, body) + rest)
+    .replace(/@(['"])\r?\n([\s\S]*?)\r?\n\1@/g, (_, q, body) => put(true, body))
+    // 引用符の外の \' と、行のコメント（don't など）は、引用符の対応を崩すので先に読み飛ばす
+    .replace(/\\(?:\r?\n|["'])|`\r?\n|(?<=^|\s)#[^\n]*|\$?"((?:[^"\\`]|[\\`][\s\S]|"")*)"|\$?'([^']*)'/g,
+      (_, double, single) => double === undefined && single === undefined ? ' ' : put(false, double ?? single))
+  // "$(cat <<'EOF' ... )" は、中のヒアドキュメントがメッセージになる
+  const message = block => {
+    const inner = block.text.match(/^\$\(cat\s*\u0001(\d+)\u0001/)
+    return inner ? blocks[inner[1]].text : block.text
+  }
+  return masked.split(/&&|\|\||[;&\n]/).filter(part => GIT_COMMIT.test(part)).map(part => {
+    const used = [...part.matchAll(/(\s-[a-zA-Z]*m\s*|\s--message[\s=]\s*|<<<\s*)?(?:\u0001(\d+)\u0001|(?<=\s-[a-zA-Z]*m\s+|\s--message[\s=]\s*)([^\s\u0001]+))/g)]
+      .filter(m => m[1] || m[3] || blocks[m[2]].doc)
+      .map(m => m[3] ?? message(blocks[m[2]]))
+    const paragraphs = used.join('\n\n').trim().split(/\r?\n\s*\r?\n/)
+    while (paragraphs.length > 1 && paragraphs.at(-1).split(/\r?\n/).every(l => TRAILER.test(l))) paragraphs.pop()
+    return paragraphs.join('\n').split(/\r?\n/).filter(l => l.trim())
+  })
+}
+
+// git commit のメッセージが、トレーラーを除いても複数行か
 export function isMultilineCommit(command) {
-  const c = String(command ?? '')
-  if (!/\bgit\s+commit\b/.test(c)) return false
-  const m = c.match(/(^|\s)(-m|--message)(\s|=)/g)
-  if (m && m.length >= 2) return true
-  return /\n/.test(c.slice(c.search(/\bgit\s+commit\b/)))
+  return commitMessages(command).some(lines => lines.length > 1)
 }
 
 // シェルから文書のファイルへ書き込むか
@@ -73,7 +98,7 @@ export function needsSkill(toolName, toolInput) {
     case 'PowerShell': {
       const command = String(input.command ?? '')
       if (!hasKana(command)) return false
-      return BODY_CLI.test(command) || isMultilineCommit(command) || writesDocument(command)
+      return BODY_CLI.test(command) || commitMessages(command).some(lines => lines.length > 1 && hasKana(lines.join('\n'))) || writesDocument(command)
     }
     default:
       return false
