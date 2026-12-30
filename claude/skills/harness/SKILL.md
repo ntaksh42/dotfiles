@@ -6,13 +6,13 @@ argument-hint: "[check|fix|cleanup|audit|practices] [対象: instructions|skills
 
 # harness
 
-自前の診断ロジックは持たず、Claude Code と Codex の公式コマンドの結果を突き合わせる。直すときも公式の手段を使い、正本（dotfiles リポジトリ）を先に直す。
+自前の診断ロジックは持たず、Claude Code と Codex の公式コマンドの結果を突き合わせる。直すときも公式の手段を使い、管理元（dotfiles リポジトリ）を先に直す。
 
-引数が無ければ `check`（読み取りのみ）として動く。`fix` は check の結果をユーザーが確認してから行う。`cleanup` は、廃止したツール・古い控え・使っていないスキルや MCP・正本にない hook などの残骸を集めて片付ける。手順は `references/cleanup.md` にあり、0 の準備のあとにそれだけを行う。`audit` は、公式の `/doctor prompt-audit` で指示ファイルとスキルの古い指示や矛盾を探す。手順は `references/prompt-audit.md` にあり、同じく 0 のあとにそれだけを行う。`practices` は、Claude Code の公式記事の推奨とこの環境を項目ごとに比べ、差を報告する。手順は `references/best-practices.md` にあり、同じく 0 のあとにそれだけを行う。
+引数が無ければ `check`（読み取りのみ）として動く。`fix` は check の結果をユーザーが確認してから行う。`cleanup` は、廃止したツール・古い控え・使っていないスキルや MCP・管理元にない hook などの残骸を集めて片付ける。手順は `references/cleanup.md` にあり、0 の準備のあとにそれだけを行う。`audit` は、公式の `/doctor prompt-audit` で指示ファイルとスキルの古い指示や矛盾を探す。手順は `references/prompt-audit.md` にあり、同じく 0 のあとにそれだけを行う。`practices` は、Claude Code の公式記事の推奨とこの環境を項目ごとに比べ、差を報告する。手順は `references/best-practices.md` にあり、同じく 0 のあとにそれだけを行う。
 
 ## 0. 準備
 
-- dotfiles リポジトリの手元のクローンを `<dotfiles>` と書く。作業ディレクトリがそのリポジトリならそこを使い、違えばユーザーにパスを聞く。分からなければ `claude plugin marketplace list` の `dotfiles-mods` の Source（Folder）を比較にだけ使う。そこは GitHub の main を展開したフォルダで、`Install-DevTools` が入れ替えると変更が消えるので、書き換えない。どちらも無ければ正本との比較を省く
+- dotfiles リポジトリの手元のクローンを `<dotfiles>` と書く。作業ディレクトリがそのリポジトリならそこを使い、違えばユーザーにパスを聞く。分からなければ `claude plugin marketplace list` の `dotfiles-mods` の Source（Folder）を比較にだけ使う。そこは GitHub の main を展開したフォルダで、`Install-DevTools` が入れ替えると変更が消えるので、書き換えない。どちらも無ければ管理元との比較を省く
 - `<dotfiles>/claude/harness-intentional.md` があれば読む。ここに載っている差分は意図的なものなので報告しない
 - 組織の管理設定（Team / Enterprise プラン）を確かめる。読めるものだけ読み、無ければ「管理設定なし」として進める
 
@@ -34,7 +34,7 @@ argument-hint: "[check|fix|cleanup|audit|practices] [対象: instructions|skills
 
 ファイルで見るもの：
 
-| 対象 | Claude Code | Codex | 正本 |
+| 対象 | Claude Code | Codex | 管理元 |
 |---|---|---|---|
 | 指示ファイル | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md`（`CODEX_HOME` 設定時はその配下） | 共通: `<dotfiles>/claude/CLAUDE.global.md`。`tools/Install-AgentInstructions.ps1` で両方へ配置 |
 | skills | `~/.claude/skills/` | `~/.agents/skills/`、`~/.codex/skills/`、plugin 内 `skills/` | `<dotfiles>/claude/skills/` |
@@ -72,7 +72,7 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 - **不具合**: doctor が warn / fail を出したもの、参照切れ、パースできない設定
 - **ずれ**: 片方にしか無い、または内容が違う（指示ファイル、skills、subagents、MCP、hooks）
-- **正本との差**: 実環境が dotfiles の正本と違う。`install.ps1` の再実行で消える変更は「上書きリスク」と明記する
+- **管理元との差**: 実環境が dotfiles リポジトリの内容と違う。`install.ps1` の再実行で消える変更は「上書きリスク」と明記する
 - **未使用**: `/skill-doctor` や `claude plugin details` で使われていない、または消費が大きいもの
 - **対象外**: ランタイムの状態（スレッド DB、Defender の除外など）や、アプリが自分で書く設定。報告はするが直さない
 - **組織ポリシー**: 管理設定で禁止・固定されていて、ユーザー側では直せないもの。例：ユーザーの hooks が `allowManagedHooksOnly` で動いていない、MCP が許可リスト外。直す場所は「管理者に依頼」と書く
@@ -83,7 +83,7 @@ skill ごとのコンテキスト消費と使用回数は `claude -p "/skill-doc
 
 ## 4. 直す（fix、ユーザーの承認後）
 
-直す場所は正本を優先する。`~/.claude/settings.json` は `<dotfiles>/claude/install.ps1` がテンプレートをマージして作る（テンプレートにあるキーは上書きし、無いキーは残す）。両エージェントのグローバル指示は `<dotfiles>/claude/CLAUDE.global.md` を直し、`tools/Install-AgentInstructions.ps1` で再配置する。git 管理外のファイル（`~/.codex/*` など）を書き換える前は、一時フォルダへ控えを取る。
+直す場所は管理元を優先する。`~/.claude/settings.json` は `<dotfiles>/claude/install.ps1` がテンプレートをマージして作る（テンプレートにあるキーは上書きし、無いキーは残す）。両エージェントのグローバル指示は `<dotfiles>/claude/CLAUDE.global.md` を直し、`tools/Install-AgentInstructions.ps1` で再配置する。git 管理外のファイル（`~/.codex/*` など）を書き換える前は、一時フォルダへ控えを取る。
 
 | 直すもの | 使う公式手段 |
 |---|---|
