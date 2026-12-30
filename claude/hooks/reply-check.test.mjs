@@ -140,7 +140,7 @@ test('limits.json が見つからなければ何も読まない', () => {
 
 test('共通ルールには報告の数値を書かない (数値は hook の差し込み文だけに置く)', () => {
   const rules = readFileSync(new URL('../CLAUDE.global.md', import.meta.url), 'utf8')
-  const report = rules.slice(rules.indexOf('# 報告'), rules.indexOf('\n# ', rules.indexOf('# 報告')))
+  const report = rules.slice(rules.indexOf('# 説明'), rules.indexOf('\n# ', rules.indexOf('# 説明')))
   assert.match(report, /visual-explain/)
   assert.doesNotMatch(report, /\d+\s*(行|字|件|個)/)
 })
