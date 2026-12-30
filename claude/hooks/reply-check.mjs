@@ -48,6 +48,9 @@ const GUIDE =
   `（結論 1 文と ${TARGET_LINES} 行・${TARGET_CHARS} 字までを目安にする。hook の上限は結論 + ${MAX_LINES} 行・${MAX_CHARS} 字、箇条書き ${MAX_BULLETS} 個、表は不可）。` +
   '変更したファイルの一覧・実行したコマンド・経緯は書かない（差分・PR・ログにある）。検証は件数と結果だけ書く。' +
   `それでも超えそうなら、返信を書く前に ${SKILL_NAME} を呼んでシートにする。`
+// 図は字数と関係なく使わせたいので、上限の案内とは別の文にする
+const FIGURE_GUIDE =
+  `仕組み・流れ・構造・前後の違い・量の比較を説明するときは、短く書けても ${SKILL_NAME} で図を付けたシートにする（1 文で答えられる質問は会話でよい）。`
 
 export function measure(message) {
   const text = String(message ?? '').replace(/```[\s\S]*?```/g, '')
@@ -96,7 +99,7 @@ export function remind(input) {
   return {
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
-      additionalContext: `[reply-check] ${GUIDE}一覧・比較・手順・コマンド集を求められたら最初からシートにする。`,
+      additionalContext: `[reply-check] ${GUIDE}一覧・比較・手順・コマンド集を求められたら最初からシートにする。${FIGURE_GUIDE}`,
     },
   }
 }

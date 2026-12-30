@@ -300,8 +300,8 @@ svg .quoted{text-decoration:underline}
 .block>details:first-child>summary::after{content:"開く ▾";position:absolute;right:56px;top:9px;font-size:12px;font-weight:400;color:var(--ag-muted)}
 .block>details[open]:first-child>summary::after{content:"閉じる ▴"}
 .block>details:not([open]):first-child>summary{border-radius:7px}
-.block.has-notes>details:not([open]):first-child>summary{padding-right:196px}
-.block.has-notes>details:not([open]):first-child>summary::after{content:"コメントあり · 開く ▾";color:var(--ag-amber)}
+.block.has-notes>details:not([open]):first-child>summary{padding-right:172px}
+.block.has-notes>details:not([open]):first-child>summary::after{content:"返答あり · 開く ▾";color:var(--ag-amber)}
 .block>details:first-child>:not(summary){margin:14px 18px}
 .block .lanes>.lane:last-child{margin-bottom:0}
 .block>details.gone{margin:0 18px 14px}
@@ -322,7 +322,11 @@ svg .quoted{text-decoration:underline}
 .comment.quoted-comment{margin:8px 0 12px}
 .block>.quoted-comment,.block .decision>.quoted-comment,.block details>.quoted-comment{margin:8px 18px 12px}
 .block .quoted-comment textarea{margin:0}
-@media (max-width:600px){.block>details:first-child>:not(summary){margin:12px}}
+@media (max-width:600px){
+.block>details:first-child>:not(summary){margin:12px}
+.block.has-notes>details:not([open]):first-child>summary{padding-right:126px}
+.block.has-notes>details:not([open]):first-child>summary::after{content:"返答あり ▾"}
+}
 th .tag{margin-right:4px}
 /* 指摘と独断で決めたことに付く選択のボタン (SHEET_JS が足す) */
 .item-ask{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;padding-left:15px}

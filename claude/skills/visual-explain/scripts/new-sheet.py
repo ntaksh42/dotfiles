@@ -568,6 +568,8 @@ def render_head(lines):
             fence = (line.strip()[3:].strip() or 'svg', [])
         elif re.match(r'^次\s*[:：]', line):
             nxt = re.sub(r'^次\s*[:：]\s*', '', line)
+        elif re.match(r'^図なし\s*[:：]', line):
+            continue  # 図を省く理由は check_figures が読む。シートには出さない
         elif re.match(r'^照合\s*[:：]', line):
             m = re.fullmatch(r'照合\s*[:：]\s*一致\s*(\d+)\s*/\s*訂正\s*(\d+)\s*/\s*未確認\s*(\d+)\s*', line)
             if not m:
@@ -697,6 +699,7 @@ def render_items(title, lines, ctx=None):
         groups.setdefault(r[0] or '', []).append(r)
     labels = sorted(groups, key=lambda l: (order.index(l) if l in order else (len(order) + (l in ('推測', '未検証'))), l))
     lane_names = {'': 'そのほか', '確認済み': 'そのほか'}  # 確認済みは既定の状態なので、その語を札にしない
+    fresh = 0  # 前回から増えた項目の数
     out = ['<div class="lanes">']
     for label in labels:
         lane_id = f'lane-{len(ctx.get("lanes", [])) + 1}'
@@ -710,6 +713,7 @@ def render_items(title, lines, ctx=None):
         for label_, name, body, ev, act in groups[label]:
             key = item_key(name, ctx.setdefault('seen', {}))
             new = '<span class="tag tag-blue">新</span>' if prev is not None and key not in prev else ''
+            fresh += bool(new)
             request = action_request(name, act, ev) if act else ''
             ctx.setdefault('items', []).append({'key': key, 'label': label_ or '', 'name': plain(name),
                                                 'act': plain(act), 'request': request})
@@ -730,7 +734,6 @@ def render_items(title, lines, ctx=None):
     out_text = '\n'.join(out)
     # 節を畳んでも、優先の項目と前回から増えた項目があることは帯で分かるようにする
     prio = f' <span class="tag priority">優先 {len(groups["優先"])}</span>' if '優先' in groups else ''
-    fresh = out_text.count('<span class="tag tag-blue">新</span>') if prev is not None else 0
     prio += f' <span class="tag tag-blue">新 {fresh}</span>' if fresh else ''
     return fold(f'項目 {len(rows)} 件{prio}', out_text)
 
@@ -834,6 +837,7 @@ def render_body(src: str, prev=None, ctx=None):
 # ---- 静的な判定 --------------------------------------------------------------
 
 FIGURE_FENCE = re.compile(r'^```(?:' + '|'.join(sorted(FIG.RENDER)) + r'|svg|mermaid)\b', re.M)
+NO_FIGURE = re.compile(r'^図なし[ \t]*[:：][ \t]*\S', re.M)
 FIGURE_CUES = [
     (re.compile(r'再試行|リトライ|繰り返|ループ|差し戻|やり直'), '戻る・繰り返す動き'),
     (re.compile(r'(?:(?:\b\d{1,2}:\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日)[\s\S]*?){3}'), '時刻の並び'),
@@ -854,16 +858,24 @@ def missing_gists(ctx):
             f'「## 見出し | 要約 1 文」の形で、その節で分かることを {GIST} 字以内で書く']
 
 
-def suggest_figure(src: str):
-    """図が 1 枚も無い本文に、図で見せられそうな内容があれば 1 つだけ知らせる。描き方は指定しない。"""
+def check_figures(src: str):
+    """図の無いシートを止める。返り値は (NG の列, ?? の列)。
+
+    図を省くのは、書き手が先頭に「図なし: <理由>」と書いたときだけ。畳まれる節の中にしか図が無ければ、開くまで見えないので知らせる。
+    """
     src = unescape_fences(src)
+    head, *sections = split_sections(src)
+    if any(FIGURE_FENCE.search('\n'.join(lines)) for title, lines in [head, *sections] if not title or title.startswith('要判断')):
+        return [], []
+    outside = re.sub(r'^```.*?^```', '', '\n'.join(head[1]), flags=re.M | re.S)
+    if NO_FIGURE.search(outside):
+        return [], []
     if FIGURE_FENCE.search(src):
-        return None
+        return [], ['図が畳まれた節の中にしかなく、開くまで見えない。要点を伝える図をタイトルの下に置く']
     prose = re.sub(r'^```.*?^```', '', src, flags=re.M | re.S)
-    for pattern, what in FIGURE_CUES:
-        if pattern.search(prose):
-            return f'図の提案: {what}がある。図で見せられないか考える (表や短文で足りるなら不要)'
-    return None
+    cue = next((what for pattern, what in FIGURE_CUES if pattern.search(prose)), None)
+    return ['図が 1 枚も無い。' + (f'{cue}があるので、それを図にして' if cue else '要点を形で見せる図を') + 'タイトルの下に置く'
+            ' (選び方は references/sheet-input.md の「図」)。形にするものが無いときだけ、タイトルの下に「図なし: <理由>」と書く'], []
 
 
 def load_checker():
@@ -954,13 +966,17 @@ MERMAID = '''<script type="module">
   const bg = getComputedStyle(document.body).backgroundColor.match(/\\d+(\\.\\d+)?/g) || [255, 255, 255];
   const dark = (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) < 128;
   let folds = [];
+  const touched = new Set();
   try {
     const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
     mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict',
                          fontFamily: getComputedStyle(document.body).fontFamily });
-    // 畳みの中では文字の幅を測れないので、描く間だけ開く。読み込みを待つ間に読み手が開いた節は閉じない
+    // 畳みの中では文字の幅を測れないので、描く間だけ開く。読み手が開いた節と、描く間に触った節は閉じない
     folds = [...document.querySelectorAll('details:not([open])')].filter((d) => d.querySelector('pre.mermaid'));
-    folds.forEach((d) => { d.open = true; });
+    folds.forEach((d) => {
+      d.open = true;
+      for (const type of ['pointerdown', 'keydown', 'focusin']) d.addEventListener(type, () => touched.add(d), { once: true });
+    });
     await mermaid.run({ querySelector: 'pre.mermaid' });
     // 横に長い図は元の 7 割までしか縮めず、はみ出すぶんは枠の中で横スクロールさせる
     for (const svg of document.querySelectorAll('pre.mermaid svg')) {
@@ -978,7 +994,7 @@ MERMAID = '''<script type="module">
       el.parentNode.insertBefore(note, el);
     }
   } finally {
-    folds.forEach((d) => { d.open = false; });
+    folds.forEach((d) => { if (!touched.has(d)) d.open = false; });
   }
 </script>'''
 
@@ -1109,6 +1125,7 @@ SHEET_JS = """<script>
         row.appendChild(b);
       });
       if (it.tagName === 'DETAILS') it.after(row); else it.appendChild(row);  // 閉じた details の中では押せない
+      ask.el = row;
       asks.push(ask);
     });
     function written() {
@@ -1122,9 +1139,10 @@ SHEET_JS = """<script>
     function showReply() {
       var n = written().length, picked = asks.filter(function (a) { return a.say; }).length;
       bar.hidden = !n && !picked;
-      // 閉じた節の中に書いたコメントも返答に入るので、あることを帯に出す
+      // 閉じた節の中のコメントと選択も返答に入るので、あることを帯に出す
+      var replies = written().concat(asks.filter(function (a) { return a.say; }));
       document.querySelectorAll('main .block').forEach(function (block) {
-        block.classList.toggle('has-notes', written().some(function (w) { return w.el.closest('details') && block.contains(w.el); }));
+        block.classList.toggle('has-notes', replies.some(function (w) { return w.el.closest('details') && block.contains(w.el); }));
       });
       count.textContent = [picked && '選択 ' + picked + ' 件', n && 'コメント ' + n + ' 件'].filter(Boolean).join('、');
     }
@@ -1621,9 +1639,8 @@ def main():
     errors, warns, _, _ = CHECK.check_sheet(page)
     errors = errors + missing_gists(ctx)
     warns = warns + broken_sources(src)
-    hint = suggest_figure(src)
-    if hint and not errors:
-        warns = warns + [hint]
+    figure_errors, figure_warns = check_figures(src)
+    errors, warns = errors + figure_errors, warns + figure_warns
     if errors and kept:
         paths = paths[1:] or [scratch_path(a.name)]
         kept = None

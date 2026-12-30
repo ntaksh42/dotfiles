@@ -155,8 +155,15 @@ class BrowserTest(unittest.TestCase):
     range(block.querySelector('p')); await wait(400); here.click(); type('5 回にして'); fold.open = false;
     out.marked = getComputedStyle(fold.querySelector('summary'), '::after').content;
     document.querySelector('.quoted-comment .quote-head button').click(); out.left = block.classList.contains('has-notes');""")
-        self.assertIn('コメントあり', out['marked'])
+        self.assertIn('返答あり', out['marked'])
         self.assertFalse(out['left'])
+
+    def test_choice_in_closed_section_is_marked(self):
+        out = self.run_in_page('# 要対応 | x\n## 項目 | 要約\n- p: q\n  対応: r\n', """
+    var block = document.querySelector('.block'), pick = block.querySelector('.item-ask button');
+    pick.click(); out.marked = block.classList.contains('has-notes');
+    pick.click(); out.left = block.classList.contains('has-notes');""")
+        self.assertEqual((out['marked'], out['left']), (True, False))
 
     def test_jump_link_opens_the_folded_item(self):
         out = self.run_in_page('# 要対応 | x\n## 項目 | 要約\n- [優先] p: q\n- [優先] r: s\n', """

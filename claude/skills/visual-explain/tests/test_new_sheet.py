@@ -56,13 +56,33 @@ class NewSheetTest(unittest.TestCase):
             with self.assertRaises(ns.InputError, msg=body):
                 ns.build('# 対応不要 | x\n```graph\n' + body + '\n```\n', 'R')
 
-    def test_figure_suggestion_only_without_figures(self):
-        self.assertIn('図の提案', ns.suggest_figure('# 対応不要 | x\n失敗したら再試行する。\n') or '')
-        self.assertIn('時刻', ns.suggest_figure('# 対応不要 | x\n10:02 検知、10:05 停止、10:20 復旧\n') or '')
-        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n10:02 検知、10:05 停止\n'))
-        for lang in ('svg', 'compare'):
-            self.assertIsNone(ns.suggest_figure(f'# 対応不要 | x\n```{lang}\na | 1 -> 2\n```\n再試行する\n'))
-        self.assertIsNone(ns.suggest_figure('# 対応不要 | x\n```text\n再試行\n```\n'))
+    def test_sheet_without_figure_is_ng(self):
+        for text, cue in (('失敗したら再試行する。', '戻る・繰り返す'), ('10:02 検知、10:05 停止、10:20 復旧', '時刻'),
+                          ('課題: 遅い\n修正: 速くした', '前後の比較'), ('処理順を入れ替えた', '処理の順序'), ('本文', '図が 1 枚も無い')):
+            errors, warns = ns.check_figures(f'# 対応不要 | x\n{text}\n')
+            self.assertIn(cue, ''.join(errors), text)
+            self.assertEqual(warns, [])
+        self.assertTrue(ns.check_figures('# 対応不要 | x\n```text\n図なし: 例\n```\n')[0])
+        self.assertTrue(ns.check_figures('# 対応不要 | x\n図なし:\n本文\n')[0])
+
+    def test_figure_or_reason_passes(self):
+        for lang in ('svg', 'compare', 'mermaid'):
+            fig = f'```{lang}\na | 1 -> 2\n```\n'
+            self.assertEqual(ns.check_figures(f'# 対応不要 | x\n{fig}再試行する\n'), ([], []))
+            self.assertEqual(ns.check_figures(f'# 要判断 1 件 | x\n## 要判断: A\n推奨: a — r\n{fig}'), ([], []))
+            errors, warns = ns.check_figures(f'# 対応不要 | x\n## 節 | 要約\n{fig}')
+            self.assertEqual(errors, [])
+            self.assertIn('開くまで見えない', warns[0])
+        src = '# 対応不要 | x\n図なし: 値を引く一覧\n'
+        self.assertEqual(ns.check_figures(src), ([], []))
+        self.assertNotIn('値を引く一覧', ns.build(src, 'R'))
+
+    def test_cli_stops_sheet_without_figure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for body, code in (('本文\n', 1), ('図なし: 値を引く一覧\n', 0)):
+                run = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'new-sheet.py'), '-', '--out', str(Path(tmp) / 'a.html'), '--no-render'],
+                                     input=('# 対応不要 | x\n' + body).encode(), capture_output=True, env={**os.environ, 'PYTHONUTF8': '1'})
+                self.assertEqual(run.returncode, code, run.stdout.decode('utf-8'))
 
     def test_decision_count_mismatch_is_ng(self):
         mismatch = ns.build('# 要判断 2 件 | x\n## 要判断: A\n推奨: a — r\n', 'R')
@@ -186,9 +206,9 @@ class NewSheetTest(unittest.TestCase):
         errors, _, _, _ = checker.check_sheet(ns.build(src, 'R'))
         self.assertTrue(any('80 字超' in e for e in errors), errors)
 
-    def test_figure_hint_for_change_and_order(self):
-        self.assertIn('前後の比較', ns.suggest_figure('課題: 遅い\n修正: 速くした\n'))
-        self.assertIn('処理の順序', ns.suggest_figure('処理順を入れ替えた\n'))
+    def test_new_count_ignores_written_badge(self):
+        page = ns.build('# 対応不要 | x\n## 項目 | 要約\n- p: [!blue 新] 方式\n', 'R', prev=['p'])
+        self.assertNotIn('新 1', page)
 
     def test_decisions_show_first(self):
         src = ('# 要判断 1 件 | x\n## 調査\n本文\n## 項目\n- [優先] p: 直す\n- q: 軽い\n'

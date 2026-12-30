@@ -158,7 +158,9 @@ def check(path, need_shots=True):
                              ' — 図の行を減らすか、図を分けて残りを自由な節へ移す')
             if warns:
                 # 節は畳んで出るので、撮るときは開き、警告の箇所が写るようページの高さまで伸ばす
-                tall = min(max(data.get('pageHeight', 0), PHONE[1]), SHOT_MAX)
+                # 窓の高さには枠の分が入り、ページが写る高さはそれより低い。測ったときの差を足さないと下端が切れる
+                frame = PHONE[1] - data.get('height', PHONE[1])
+                tall = min(max(data.get('pageHeight', 0) + frame, PHONE[1]), SHOT_MAX)
                 url += '#render-open'
                 shot_procs = [
                     launch(browser, (DESKTOP[0], tall), [f'--screenshot={shots[0]}'], url, f'{tmp}/g'),

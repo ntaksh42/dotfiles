@@ -114,6 +114,7 @@ test('UserPromptSubmit では基準を差し込む', () => {
   assert.match(out.hookSpecificOutput.additionalContext, /3 行・200 字までを目安/)
   assert.match(out.hookSpecificOutput.additionalContext, /400 字/)
   assert.match(out.hookSpecificOutput.additionalContext, /visual-explain/)
+  assert.match(out.hookSpecificOutput.additionalContext, /短く書けても visual-explain で図を付けた/)
 })
 
 test('差し込み文は文の数で目安を伝え、hook を通る実例を添える', () => {
