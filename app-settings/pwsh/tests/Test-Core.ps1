@@ -901,10 +901,10 @@ try {
 
     # --- orchestrated launchers ---------------------------------------------------------
     foreach ($row in @(
-            @{ Fn = 'fable-orchest'; Main = 'claude-fable-5'; Sub = 'claude-sonnet-5-5'; Pre = '' }
-            @{ Fn = 'fable-orchest-opus'; Main = 'claude-fable-5'; Sub = 'claude-opus-5-5'; Pre = '' }
-            @{ Fn = 'opus-orchest'; Main = 'claude-opus-5-5'; Sub = 'claude-sonnet-5-5'; Pre = '' }
-            @{ Fn = 'fable-orchest-plan'; Main = 'claude-fable-5'; Sub = 'claude-sonnet-5-5'; Pre = '|--permission-mode|plan' })) {
+            @{ Fn = 'fable-orchest'; Main = 'fable'; Sub = 'sonnet'; Pre = '' }
+            @{ Fn = 'fable-orchest-opus'; Main = 'fable'; Sub = 'opus'; Pre = '' }
+            @{ Fn = 'opus-orchest'; Main = 'opus'; Sub = 'sonnet'; Pre = '' }
+            @{ Fn = 'fable-orchest-plan'; Main = 'fable'; Sub = 'sonnet'; Pre = '|--permission-mode|plan' })) {
         Test-Case "$($row.Fn) starts claude with its main model and sets the subagent model during the call" {
             Reset-Claude
             Invoke-WithEnv @{ CLAUDE_CODE_SUBAGENT_MODEL = $null } { & $row.Fn }
@@ -953,10 +953,10 @@ try {
         }
     }
     foreach ($row in @(
-            @{ Alias = 'ccf'; Args = '--model|claude-fable-5' }
-            @{ Alias = 'ccfo'; Args = '--model|claude-fable-5' }
-            @{ Alias = 'cco'; Args = '--model|claude-opus-5-5' }
-            @{ Alias = 'ccfp'; Args = '--model|claude-fable-5|--permission-mode|plan' })) {
+            @{ Alias = 'ccf'; Args = '--model|fable' }
+            @{ Alias = 'ccfo'; Args = '--model|fable' }
+            @{ Alias = 'cco'; Args = '--model|opus' }
+            @{ Alias = 'ccfp'; Args = '--model|fable|--permission-mode|plan' })) {
         Test-Case "Alias $($row.Alias) launches claude through its orchestrated function with arguments" {
             Reset-Claude
             Invoke-WithEnv @{ CLAUDE_CODE_SUBAGENT_MODEL = $null } { & $row.Alias 'task one' }
@@ -966,11 +966,11 @@ try {
 
     # --- plain claude launchers ---------------------------------------------------------
     foreach ($row in @(
-            @{ Fn = 'cc'; Fixed = '--model|claude-opus-5-5' }
-            @{ Fn = 'ccop'; Fixed = '--model|claude-opus-5-5' }
-            @{ Fn = 'ccp'; Fixed = '--model|claude-opus-5-5|--permission-mode|plan' }
-            @{ Fn = 'ccs'; Fixed = '--model|claude-sonnet-5-5' }
-            @{ Fn = 'cch'; Fixed = '--model|claude-haiku-5-5' }
+            @{ Fn = 'cc'; Fixed = '--model|opus' }
+            @{ Fn = 'ccop'; Fixed = '--model|opus' }
+            @{ Fn = 'ccp'; Fixed = '--model|opus|--permission-mode|plan' }
+            @{ Fn = 'ccs'; Fixed = '--model|sonnet' }
+            @{ Fn = 'cch'; Fixed = '--model|haiku' }
             @{ Fn = 'ccc'; Fixed = '--continue' }
             @{ Fn = 'ccr'; Fixed = '--resume' })) {
         Test-Case "$($row.Fn) runs claude with exactly its fixed arguments" {

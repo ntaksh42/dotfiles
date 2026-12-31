@@ -19,25 +19,26 @@ function script:Invoke-ClaudeOrchest {
         else { Remove-Item Env:CLAUDE_CODE_SUBAGENT_MODEL -ErrorAction Ignore }
     }
 }
-function fable-orchest { Invoke-ClaudeOrchest 'claude-fable-5'  'claude-sonnet-5-5' $args }
-function fable-orchest-opus { Invoke-ClaudeOrchest 'claude-fable-5'  'claude-opus-5-5' $args }
-function opus-orchest { Invoke-ClaudeOrchest 'claude-opus-5-5'   'claude-sonnet-5-5' $args }
-function fable-orchest-plan { Invoke-ClaudeOrchest 'claude-fable-5'  'claude-sonnet-5-5' (@('--permission-mode', 'plan') + $args) }
+function fable-orchest { Invoke-ClaudeOrchest 'fable' 'sonnet' $args }
+function fable-orchest-opus { Invoke-ClaudeOrchest 'fable' 'opus' $args }
+function opus-orchest { Invoke-ClaudeOrchest 'opus' 'sonnet' $args }
+function fable-orchest-plan { Invoke-ClaudeOrchest 'fable' 'sonnet' (@('--permission-mode', 'plan') + $args) }
 Set-Alias ccf  fable-orchest
 Set-Alias ccfo fable-orchest-opus
 Set-Alias cco  opus-orchest
 Set-Alias ccfp fable-orchest-plan
 
-# claude 起動の既定コマンド（Opus 5.5、司令塔プロンプトなし）。ccop は互換用エイリアス。
-function cc { claude --model claude-opus-5-5 @args }
+# モデルはエイリアスで指定し、常に最新版を使う。版を固定するときは claude --model claude-opus-5-5 のように渡す。
+# claude 起動の既定コマンド（Opus、司令塔プロンプトなし）。ccop は互換用エイリアス。
+function cc { claude --model opus @args }
 Set-Alias ccop cc
-function ccp { claude --model claude-opus-5-5 --permission-mode plan @args }
+function ccp { claude --model opus --permission-mode plan @args }
 
-# Sonnet 5.5 で claude 起動（軽作業向け）
-function ccs { claude --model claude-sonnet-5-5 @args }
+# Sonnet で claude 起動（軽作業向け）
+function ccs { claude --model sonnet @args }
 
-# Haiku 5.5 で claude 起動（最軽量・高速）
-function cch { claude --model claude-haiku-5-5 @args }
+# Haiku で claude 起動（最軽量・高速）
+function cch { claude --model haiku @args }
 
 # 直近の会話を継続 / セッションを選んで再開
 function ccc { claude --continue @args }
