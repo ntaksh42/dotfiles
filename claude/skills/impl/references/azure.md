@@ -43,6 +43,7 @@ node "<skill dir>/scripts/azure-pr.mjs" update <番号> --body-file <本文> --i
 
 ```bash
 node "<skill dir>/scripts/azure-pr.mjs" auto-complete <番号> --strategy <noFastForward|squash|rebase|rebaseMerge>
+az repos pr update --id <番号> --auto-complete false   # 解除
 ```
 
 マージの方法はメモに従う。ポリシーで方法が制限されていることがあるので、最近の PR と同じ方法を選ぶ。`az repos pr update --bypass-policy` は使わない。

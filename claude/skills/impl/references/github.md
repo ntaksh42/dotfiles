@@ -39,6 +39,7 @@ gh pr edit <番号> --body-file <本文> --attach <図>.svg
 
 ```bash
 gh pr merge <番号> --auto --<merge|squash|rebase>
+gh pr merge <番号> --disable-auto   # 解除
 ```
 
 ## CI のログと再実行
