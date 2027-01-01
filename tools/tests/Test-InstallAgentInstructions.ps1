@@ -20,7 +20,7 @@ try {
         (Get-FileHash -LiteralPath $codexFile).Hash -eq $expectedHash
     }
 
-    Test-Case 'Changed instructions are backed up and unrelated configuration is preserved' {
+    Test-Case 'Changed instructions are replaced without a backup and unrelated configuration is preserved' {
         Set-Content -LiteralPath $claudeFile -Value 'original Claude rules' -NoNewline
         Set-Content -LiteralPath $codexFile -Value 'original Codex rules' -NoNewline
         $configFile = Join-Path $codexDir 'config.toml'
@@ -28,22 +28,18 @@ try {
         & $installer -ClaudeDir $claudeDir -CodexDir $codexDir 6>$null
         $claudeBackups = @(Get-ChildItem -LiteralPath $claudeDir -Filter 'CLAUDE.md.backup.*')
         $codexBackups = @(Get-ChildItem -LiteralPath $codexDir -Filter 'AGENTS.md.backup.*')
-        $claudeBackups.Count -eq 1 -and $codexBackups.Count -eq 1 -and
-        (Get-Content -LiteralPath $claudeBackups[0].FullName -Raw) -ceq 'original Claude rules' -and
-        (Get-Content -LiteralPath $codexBackups[0].FullName -Raw) -ceq 'original Codex rules' -and
+        $claudeBackups.Count -eq 0 -and $codexBackups.Count -eq 0 -and
         (Get-Content -LiteralPath $configFile -Raw) -ceq 'model = "keep-me"' -and
         (Get-FileHash -LiteralPath $claudeFile).Hash -eq $expectedHash -and
         (Get-FileHash -LiteralPath $codexFile).Hash -eq $expectedHash
     }
 
-    Test-Case 'Repeated install leaves identical files and backups unchanged' {
+    Test-Case 'Repeated install leaves identical files unchanged' {
         $claudeTime = (Get-Item -LiteralPath $claudeFile).LastWriteTimeUtc
         $codexTime = (Get-Item -LiteralPath $codexFile).LastWriteTimeUtc
         & $installer -ClaudeDir $claudeDir -CodexDir $codexDir 6>$null
         (Get-Item -LiteralPath $claudeFile).LastWriteTimeUtc -eq $claudeTime -and
-        (Get-Item -LiteralPath $codexFile).LastWriteTimeUtc -eq $codexTime -and
-        @(Get-ChildItem -LiteralPath $claudeDir -Filter '*.backup.*').Count -eq 1 -and
-        @(Get-ChildItem -LiteralPath $codexDir -Filter '*.backup.*').Count -eq 1
+        (Get-Item -LiteralPath $codexFile).LastWriteTimeUtc -eq $codexTime
     }
 
     Test-Case 'An active Codex override is reported and preserved' {
@@ -92,15 +88,13 @@ try {
         $after.enabledPlugins.'other@example' -eq $true -and
         $after.env.EXAMPLE -ceq 'keep' -and
         $null -eq $after.model -and
-        $beforeBackup.Count -eq 1 -and
-        (Get-FileHash -LiteralPath $beforeBackup[0].FullName).Hash -eq $settingsHash
+        $beforeBackup.Count -eq 0
     }
 
-    Test-Case 'An identical permission update leaves the settings file and backup alone' {
+    Test-Case 'An identical permission update leaves the settings file alone' {
         $time = (Get-Item -LiteralPath $settingsFile).LastWriteTimeUtc
         & $claudeInstaller -PermissionsOnly -ClaudeDir $claudeDir 6>$null
-        (Get-Item -LiteralPath $settingsFile).LastWriteTimeUtc -eq $time -and
-        @(Get-ChildItem -LiteralPath $claudeDir -Filter 'settings.json.backup.*').Count -eq 1
+        (Get-Item -LiteralPath $settingsFile).LastWriteTimeUtc -eq $time
     }
 
     Test-Case 'Permission preview leaves a new profile unopened' {
@@ -117,7 +111,7 @@ try {
         }
         catch {
             (Get-Content -LiteralPath $settingsFile -Raw) -ceq '{ malformed' -and
-            @(Get-ChildItem -LiteralPath $claudeDir -Filter 'settings.json.backup.*').Count -eq 1
+            @(Get-ChildItem -LiteralPath $claudeDir -Filter 'settings.json.backup.*').Count -eq 0
         }
     }
 }

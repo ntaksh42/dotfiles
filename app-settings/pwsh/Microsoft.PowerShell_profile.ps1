@@ -150,26 +150,18 @@ function Get-DotfilesProfileUpdates {
     }
 }
 
-# Get-DotfilesProfileUpdates の結果を書き込む。既存ファイルは .backup.<日時> に退避する。
+# Get-DotfilesProfileUpdates の結果を書き込む。
 function Write-DotfilesProfileUpdates {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Updates)
-    $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     foreach ($update in $Updates) {
         $dest = $update.Tool.Dest
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
-        if ($update.Exists) {
-            $backup = "$dest.backup.$timestamp"
-            Copy-Item -LiteralPath $dest -Destination $backup -Force
-            # 控えは新しい 3 世代だけ残す
-            Get-ChildItem -LiteralPath (Split-Path -Parent "$dest") -Filter "$(Split-Path -Leaf "$dest").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-            Write-Host "バックアップ: $backup" -ForegroundColor Gray
-        }
         Set-Content -LiteralPath $dest -Value $update.Content -NoNewline -Encoding UTF8
     }
 }
 
 # リポジトリ版のプロファイル（ローダー + profile.d）をまとめて更新する。
-# 全ファイルの取得・構文検証後に差分表示 -> 確認 -> バックアップ -> 上書き -> 再読込。
+# 全ファイルの取得・構文検証後に差分表示 -> 確認 -> 上書き -> 再読込。
 # 上書き先は $PROFILE（クローンから dot-source している場合に管理元ファイルを潰さないため）。
 function Update-Profile {
     [CmdletBinding()]

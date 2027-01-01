@@ -15,11 +15,6 @@ function Read-OptionalFile([string]$Path) {
 function Write-Config([string]$Path, [string]$Content) {
     $parent = Split-Path -Parent $Path
     New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    if (Test-Path -LiteralPath $Path) {
-        Copy-Item -LiteralPath $Path -Destination "$Path.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
-        # 控えは新しい 3 世代だけ残す
-        Get-ChildItem -LiteralPath (Split-Path -Parent "$Path") -Filter "$(Split-Path -Leaf "$Path").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-    }
     $temp = Join-Path $parent ('.dotfiles-' + [guid]::NewGuid())
     try {
         [IO.File]::WriteAllText($temp, $Content)

@@ -1119,16 +1119,14 @@ if ($h.Throw) { throw $h.Throw }
         [IO.File]::ReadAllText($t.Dest) -ceq 'new = 2' -and $script:prompts.Count -eq 0 -and
         $script:diffs.Count -eq 1 -and $script:diffs[0].Remote -ceq 'new = 2' -and $script:log.Contains('DIFFLINE for c1')
     }
-    Test-Case 'remote-config: overwrite keeps a timestamped backup of the previous content' {
+    Test-Case 'remote-config: overwrite leaves no backup of the previous content' {
         Reset-Fake
         $t = & $cfg 'c1' '.toml'
         $script:DevTools = @($t)
         & $writeDest $t 'old = 1'
         $script:remoteContent[$t.RepoPath] = 'new = 2'
         Invoke-Install -Yes
-        $b = & $backups $t
-        $b.Count -eq 1 -and $b[0].Name -cmatch '^c1\.toml\.backup\.\d{8}-\d{6}$' -and [IO.File]::ReadAllText($b[0].FullName) -ceq 'old = 1' -and
-        $script:log.Contains($b[0].FullName)
+        [IO.File]::ReadAllText($t.Dest) -ceq 'new = 2' -and (& $backups $t).Count -eq 0
     }
     Test-Case 'remote-config: overwrites without asking and without -Yes, after showing the diff' {
         Reset-Fake
@@ -1138,7 +1136,7 @@ if ($h.Throw) { throw $h.Throw }
         $script:remoteContent[$t.RepoPath] = 'new = 2'
         Invoke-Install
         [IO.File]::ReadAllText($t.Dest) -ceq 'new = 2' -and $script:prompts.Count -eq 0 -and
-        $script:diffs.Count -eq 1 -and $script:diffs[0].Local -ceq 'old = 1' -and (& $backups $t).Count -eq 1
+        $script:diffs.Count -eq 1 -and $script:diffs[0].Local -ceq 'old = 1'
     }
     Test-Case 'remote-config: invalid JSON for a .json Dest is FAILED, the existing file is untouched, no prompt or backup' {
         Reset-Fake
