@@ -50,8 +50,7 @@ try {
         $settings.skillOverrides.harness -ceq 'name-only' -and $settings.autoMode.environment.Count -eq 3 -and
         $settings.autoMode.environment[2] -clike '**Source control**:*' -and $kept -and
         $text -notmatch '(?<!\r)\n' -and $text.EndsWith("`r`n") -and [IO.File]::ReadAllBytes($path)[0] -eq 239 -and
-        $unchanged -and $finalCheck.Count -eq 0 -and $backups.Count -eq 1 -and
-        (Get-FileHash -LiteralPath $backups[0].FullName).Hash -eq $before.Hash
+        $unchanged -and $finalCheck.Count -eq 0 -and $backups.Count -eq 0
     }
 
     Test-Case 'Claude settings: a standalone installer fetches the template and creates a settings file' {

@@ -18,7 +18,7 @@ Windows 環境の Claude Code dotfiles（hooks・skills・settings）を一元�
 
 `profile` は現在読み込んでいるプロファイルを編集し、`reload` は再読み込みします。
 `Update-Profile` は GitHub の `main` からローダーと `profile.d/` 一式を取得し、構文検証・
-上書き確認・バックアップ後に更新するため、未公開のローカル変更は反映しません。
+上書き確認後に更新するため、未公開のローカル変更は反映しません。
 
 コマンド一覧は `phelp`（例: `phelp git`）、検索は Ctrl+G で開けます。
 `gl` と `cat` は標準エイリアスを置き換え、それぞれ Git log、bat 連携として動作します。
@@ -118,7 +118,7 @@ powershell.exe -ExecutionPolicy Bypass -File claude\install.ps1
 - `claude/CLAUDE.global.md` を `~/.claude/CLAUDE.md` と `~/.codex/AGENTS.md` にコピー
 - `settings.template.json` の項目を `~/.claude/settings.json` に反映し、既存の hooks などテンプレートにない項目は保持
 
-既存環境で権限だけを更新する場合は、`-Check` で差分を確認してから `-PermissionsOnly` で適用します。テンプレートにある権限リストは置き換え、変更前の設定はバックアップします。
+既存環境で権限だけを更新する場合は、`-Check` で差分を確認してから `-PermissionsOnly` で適用します。テンプレートにある権限リストは置き換えます。
 
 ```powershell
 pwsh -NoProfile -File claude/install.ps1 -Check
@@ -126,7 +126,7 @@ pwsh -NoProfile -File claude/install.ps1 -PermissionsOnly
 ```
 
 共通ルールだけを配置・更新する場合は次を実行します。内容が異なる既存ファイルは
-`.backup.<ID>` に退避し、同じ内容なら変更しません。Codex の配置先は `CODEX_HOME` が設定されていればそれに従います。
+上書きし、同じ内容なら変更しません。Codex の配置先は `CODEX_HOME` が設定されていればそれに従います。
 
 ```powershell
 pwsh -NoProfile -File tools/Install-AgentInstructions.ps1

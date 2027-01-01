@@ -98,11 +98,7 @@ try {
         if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($target)) -cne [Convert]::ToBase64String($originalBytes)) {
             throw "Settings changed during the merge: $target"
         }
-        $backup = "$target.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
-        [IO.File]::Replace($temp, $target, $backup)
-        # 控えは新しい 3 世代だけ残す
-        Get-ChildItem -LiteralPath (Split-Path -Parent "$target") -Filter "$(Split-Path -Leaf "$target").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-        Write-Host "Backed up: $backup"
+        [IO.File]::Replace($temp, $target, [NullString]::Value)
     } else {
         [IO.File]::Move($temp, $target)
     }

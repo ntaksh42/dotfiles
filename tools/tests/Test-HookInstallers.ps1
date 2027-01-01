@@ -117,7 +117,7 @@ try {
         $out = $payload | node $runner | ConvertFrom-Json
         $backup = @(Get-ChildItem -LiteralPath $configDir -Filter 'hooks.json.backup.*')
         $before -ceq (Get-FileHash -LiteralPath $configPath).Hash -and
-        $backup.Count -eq 1 -and [IO.File]::ReadAllText($backup[0].FullName) -ceq $original -and
+        $backup.Count -eq 0 -and
         $config.other.Stop[0].command -ceq 'other-script' -and $group.enabled -eq $false -and
         'write_file' -cmatch $group.PreToolUse[0].matcher -and
         $group.Stop[0].command -ceq ('node "' + $runner.Replace('\', '/') + '"') -and

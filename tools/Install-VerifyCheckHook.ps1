@@ -58,14 +58,6 @@ $kept = @(foreach ($entry in $settings.hooks.$event) {
 $entry = [pscustomobject]@{ hooks = @($hook) }
 $settings.hooks.$event = $kept + $entry
 
-if (Test-Path -LiteralPath $settingsFile) {
-    $backup = "$settingsFile.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
-    Copy-Item -LiteralPath $settingsFile -Destination $backup
-    # 控えは新しい 3 世代だけ残す
-    Get-ChildItem -LiteralPath (Split-Path -Parent "$settingsFile") -Filter "$(Split-Path -Leaf "$settingsFile").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-    Write-Host "バックアップ: $backup"
-}
-
 $json = $settings | ConvertTo-Json -Depth 32
 $null = $json | ConvertFrom-Json
 [System.IO.File]::WriteAllText($settingsFile, $json, (New-Object System.Text.UTF8Encoding $false))

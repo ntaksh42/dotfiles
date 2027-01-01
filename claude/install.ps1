@@ -91,11 +91,7 @@ if ($previous -cne $updated) {
             if ([IO.File]::ReadAllText($settingsFile) -cne $existingJson) {
                 throw "Settings changed while preparing the update. Run the installer again: $settingsFile"
             }
-            $backupFile = "$settingsFile.backup.$id"
-            [IO.File]::Replace($stagedFile, $settingsFile, $backupFile)
-            # 控えは新しい 3 世代だけ残す
-            Get-ChildItem -LiteralPath (Split-Path -Parent "$settingsFile") -Filter "$(Split-Path -Leaf "$settingsFile").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-            Write-Host "Backed up: $backupFile"
+            [IO.File]::Replace($stagedFile, $settingsFile, [NullString]::Value)
         }
         Write-Host "Updated: $settingsFile"
     }

@@ -573,9 +573,6 @@ function Remove-RetiredDevTools {
         try { $settings = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($ClaudeSettingsPath)) -AsHashtable }
         catch { Write-Warning "settings.json を読めないため statusLine の片付けを見送りました: $ClaudeSettingsPath" }
         if ($settings -is [System.Collections.IDictionary] -and "$($settings.statusLine.command)" -match 'ccstatusline') {
-            Copy-Item -LiteralPath $ClaudeSettingsPath -Destination "$ClaudeSettingsPath.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss.fffffff')"
-            # 控えは新しい 3 世代だけ残す
-            Get-ChildItem -LiteralPath (Split-Path -Parent $ClaudeSettingsPath) -Filter "$(Split-Path -Leaf $ClaudeSettingsPath).backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
             $settings.Remove('statusLine')
             [IO.File]::WriteAllText($ClaudeSettingsPath, (ConvertTo-Json -InputObject $settings -Depth 100), [Text.UTF8Encoding]::new($false))
             Write-Host "ccstatusline の statusLine を外しました: $ClaudeSettingsPath" -ForegroundColor Yellow
@@ -599,7 +596,7 @@ function Remove-RetiredDevTools {
 
 # Install missing catalog tools. Script-backed tools compare installed versions or
 # remote file contents before updating. If the remote check fails, skip the update.
-# 確認は求めない。remote-config の既存ファイルは、差分表示・JSON検証・バックアップをしてから上書きする。
+# 確認は求めない。remote-config の既存ファイルは、差分表示と JSON の検証をしてから上書きする。
 # -Force と -Yes は以前の呼び方のまま実行できるように受け付けるだけ。
 # -ReinstallPlugins は claude-plugin を版の比較なしに GitHub の main から入れ直す
 # （plugin.json の version を上げ忘れた変更や、壊れた cache を直すため）。
@@ -883,11 +880,6 @@ function Install-DevTools {
                     if (Test-Path -LiteralPath $t.Dest -PathType Leaf) {
                         Write-Host "  差分 (ローカル -> リポジトリ):" -ForegroundColor Cyan
                         Show-DotfilesRemoteConfigDiff -Tool $t -RemoteContent $content | Write-Host
-                        $backup = "$($t.Dest).backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-                        Copy-Item -LiteralPath $t.Dest -Destination $backup -Force
-                        # 控えは新しい 3 世代だけ残す
-                        Get-ChildItem -LiteralPath (Split-Path -Parent "$($t.Dest)") -Filter "$(Split-Path -Leaf "$($t.Dest)").backup.*" -File | Sort-Object LastWriteTime -Descending | Select-Object -Skip 3 | Remove-Item -Force
-                        Write-Host "  既存ファイルをバックアップ: $backup" -ForegroundColor Gray
                     }
                     Set-Content -LiteralPath $t.Dest -Value $content -NoNewline -Encoding UTF8
                 }

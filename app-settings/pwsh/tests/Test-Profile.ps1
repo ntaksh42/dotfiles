@@ -136,10 +136,10 @@ try {
     function Read-Host { param($Prompt) $script:promptCount++; $script:answer }
     function Show-DotfilesRemoteConfigDiff { param($Tool, $RemoteContent) }
 
-    Test-Case 'Update downloads every file, backs them up, and reloads' {
+    Test-Case 'Update downloads every file without backups, and reloads' {
         $dir = Initialize-UpdateFixture
         Update-Profile -Force
-        $script:UpdatedProfileLoaded -and (Get-BackupCount $dir) -eq 3 -and
+        $script:UpdatedProfileLoaded -and (Get-BackupCount $dir) -eq 0 -and
         (Get-Content -LiteralPath $script:PROFILE.CurrentUserCurrentHost -Raw) -ceq $script:remote['Microsoft.PowerShell_profile.ps1'] -and
         (Get-Content -LiteralPath (Join-Path $dir 'profile.d\devtools.ps1') -Raw) -ceq $script:remote['devtools.ps1']
     }
@@ -186,7 +186,7 @@ try {
         (Get-Content -LiteralPath (Join-Path $dir 'profile.d\devtools.ps1') -Raw) -ceq $script:remote['devtools.ps1'] -and
         (Get-BackupCount $dir) -eq 0
     }
-    Test-Case 'Unchanged files are not rewritten, backed up, or reloaded' {
+    Test-Case 'Unchanged files are not rewritten or reloaded' {
         $dir = Initialize-UpdateFixture
         Set-Content -LiteralPath $script:PROFILE.CurrentUserCurrentHost -Value $script:remote['Microsoft.PowerShell_profile.ps1'] -NoNewline
         foreach ($name in 'manifest.txt', 'devtools.ps1') {

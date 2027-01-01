@@ -12,7 +12,7 @@ Windows環境のClaude Code dotfiles・開発環境構成リポジトリ。Claud
 claude/              Claude Code 設定の管理元
   install.ps1        インストーラ（共通ルールを Claude Code / Codex へ、settings.json を Claude へ配置）
   settings.template.json  settings.json テンプレート（{{MARKETPLACE_DIR}} プレースホルダ）
-  CLAUDE.global.md   共通ルールの管理元（~/.claude/CLAUDE.md と ~/.codex/AGENTS.md へ配置、既存はバックアップ）
+  CLAUDE.global.md   共通ルールの管理元（~/.claude/CLAUDE.md と ~/.codex/AGENTS.md へ配置、既存は上書き）
   mods/              Claude Code プラグイン。リポジトリ直下の .claude-plugin/marketplace.json で
                      dotfiles-mods マーケットプレイスとして公開し、settings で有効化する
     dotfiles/        自作の Mod と subagent（agents/reviewer.md）をまとめた plugin
