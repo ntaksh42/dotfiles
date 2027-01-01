@@ -31,21 +31,23 @@ export function shorten(text) {
 
 const COMMENT = "author{__typename login} authorAssociation body isMinimized viewerDidAuthor";
 const QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-  reviewThreads(last:100){nodes{id isResolved isOutdated path line
-    first:comments(first:1){totalCount nodes{${COMMENT} state url}} last:comments(last:3){nodes{${COMMENT} state url}}}}
-  comments(last:50){nodes{id url ${COMMENT} reactionGroups{content viewerHasReacted}}}
-  reviews(last:50){nodes{id url state ${COMMENT} reactionGroups{content viewerHasReacted}}}
+  reviewThreads(last:100){totalCount nodes{id isResolved isOutdated path line
+    first:comments(first:1){totalCount nodes{${COMMENT} state url}} last:comments(last:30){nodes{${COMMENT} state url}}}}
+  comments(last:100){totalCount nodes{id url ${COMMENT} reactionGroups{content viewerHasReacted}}}
+  reviews(last:100){totalCount nodes{id url state ${COMMENT} reactionGroups{content viewerHasReacted}}}
   reviewRequests(first:20){nodes{requestedReviewer{__typename ... on Bot{login}}}}
 }}}`;
 
 const isBot = (comment) => comment.author?.__typename === "Bot";
-const trusted = (comment) => isBot(comment) || WRITERS.has(comment.authorAssociation);
+const trusted = (comment) => comment.viewerDidAuthor || isBot(comment) || WRITERS.has(comment.authorAssociation);
 const line = (comment) => ({ by: comment.author?.login ?? "ghost", text: comment.body });
 
-// Returns { items, hidden, waitingFor }. hidden: comments by people without write access.
+// Returns { items, hidden, botNotes, older, waitingFor }. hidden: comments by people without write
+// access. botNotes: bot comments outside threads. older: what the query did not reach.
 export function readGithub(pr) {
   const items = [];
   let hidden = 0;
+  let botNotes = 0;
   const add = (item, comments) => {
     const shown = comments.filter(trusted);
     if (shown.length) items.push({ ...item, comments: shown.map(line) });
@@ -55,24 +57,30 @@ export function readGithub(pr) {
     if (thread.isResolved) continue;
     const visible = (comment) => comment.state !== "PENDING" && !comment.isMinimized;
     const [first] = thread.first.nodes;
-    const last = thread.last.nodes.filter(visible);
+    const recent = thread.last.nodes.filter(visible);
+    const all = visible(first) && !recent.some((comment) => comment.url === first.url) ? [first, ...recent] : recent;
+    if (!all.length) continue;
     // A stranger's reply must not reopen a thread that was answered.
-    const latest = last.filter(trusted).at(-1) ?? last.at(-1);
-    if (!latest || (latest.viewerDidAuthor && latest.body.includes(MARK))) continue;
-    const comments = visible(first) && !last.some((comment) => comment.url === first.url) ? [first, ...last] : last;
-    add({ id: thread.id, url: first.url, omitted: Math.max(0, thread.first.totalCount - thread.last.nodes.length - 1),
+    const latest = recent.filter(trusted).at(-1);
+    if (latest?.viewerDidAuthor && latest.body.includes(MARK)) continue;
+    const readable = all.filter(trusted);
+    const comments = readable.length > 4 ? [readable[0], ...readable.slice(-3)] : readable;
+    add({ id: thread.id, url: first.url, omitted: readable.length - comments.length,
       place: `${thread.path}${thread.line ? `:${thread.line}` : ""}${thread.isOutdated ? " (outdated)" : ""}` }, comments);
   }
-  // Outside threads, bots only post summaries and deploy notices.
+  // Outside threads, bots mostly post summaries and deploy notices, so those are only counted.
   for (const comment of [...pr.reviews.nodes, ...pr.comments.nodes]) {
-    if (!comment.body.trim() || comment.state === "PENDING" || comment.isMinimized || isBot(comment)) continue;
+    if (!comment.body.trim() || comment.state === "PENDING" || comment.isMinimized) continue;
     if (comment.viewerDidAuthor && comment.body.includes(MARK)) continue;
     if (comment.reactionGroups?.some((group) => group.content === "EYES" && group.viewerHasReacted)) continue;
-    add({ id: comment.id, url: comment.url, place: "PR" }, [comment]);
+    if (isBot(comment) && comment.state !== "CHANGES_REQUESTED") botNotes += 1;
+    else add({ id: comment.id, url: comment.url, place: "PR" }, [comment]);
   }
   const waitingFor = pr.reviewRequests.nodes.map((node) => node.requestedReviewer)
     .filter((reviewer) => reviewer?.__typename === "Bot").map((reviewer) => reviewer.login);
-  return { items, hidden, waitingFor };
+  const older = [pr.reviewThreads, pr.comments, pr.reviews]
+    .reduce((sum, { totalCount, nodes }) => sum + Math.max(0, totalCount - nodes.length), 0);
+  return { items, hidden, botNotes, older, waitingFor };
 }
 
 export function readAzure(threads) {
@@ -88,10 +96,10 @@ export function readAzure(threads) {
       omitted: comments.length - shown.length,
       comments: shown.map((comment) => ({ by: comment.author?.displayName, text: comment.content })) });
   }
-  return { items, hidden: 0, waitingFor: [] };
+  return { items, hidden: 0, botNotes: 0, older: 0, waitingFor: [] };
 }
 
-export function format({ items, hidden }) {
+export function format({ items, hidden, botNotes, older, waitingFor }) {
   const lines = [`${items.length} comments to answer`];
   for (const item of items.slice(0, MAX_ITEMS)) {
     lines.push("", `## ${item.id} ${item.place}${item.url ? ` ${item.url}` : ""}`);
@@ -102,6 +110,9 @@ export function format({ items, hidden }) {
   }
   if (items.length > MAX_ITEMS) lines.push("", `${items.length - MAX_ITEMS} more: answer these, then list again`);
   if (hidden) lines.push("", `${hidden} not shown: written by people without write access`);
+  if (botNotes) lines.push("", `${botNotes} not shown: written by bots outside review threads`);
+  if (older) lines.push("", `${older} older comments were not read`);
+  if (waitingFor.length) lines.push("", `review requested from a bot: ${waitingFor.join(", ")}`);
   return lines.join("\n");
 }
 
@@ -162,7 +173,14 @@ async function main(args) {
   if (command === "reply") await reply(repo, number, id, values.body);
   // A comment outside a thread has no other sign that it was answered.
   const note = repo.host === "github" && !id.startsWith("PRRT_");
-  if (command === "done" || values.done || note) await done(repo, number, id);
+  if (command === "done" || values.done || note) {
+    try {
+      await done(repo, number, id);
+    } catch (error) {
+      if (command === "done") throw error;
+      throw new Error(`the reply was posted, do not post it again; only run "done": ${errorText(error)}`);
+    }
+  }
   console.log("ok");
 }
 

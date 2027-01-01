@@ -139,9 +139,10 @@ const mine = { viewerDidAuthor: true };
 const stranger = { authorAssociation: "NONE", author: { __typename: "User", login: "stranger" } };
 const bot = { authorAssociation: "NONE", author: { __typename: "Bot", login: "copilot" } };
 const thread = (id, comments, more) => ({ id, isResolved: false, isOutdated: false, path: "a.js", line: 3,
-  first: { totalCount: comments.length, nodes: comments.slice(0, 1) }, last: { nodes: comments.slice(-3) }, ...more });
+  first: { totalCount: comments.length, nodes: comments.slice(0, 1) }, last: { nodes: comments.slice(-30) }, ...more });
+const nodes = (list) => ({ totalCount: list.length, nodes: list });
 const feedback = ({ threads = [], comments = [], reviews = [], requested = [] }) => readGithub({
-  reviewThreads: { nodes: threads }, comments: { nodes: comments }, reviews: { nodes: reviews },
+  reviewThreads: nodes(threads), comments: nodes(comments), reviews: nodes(reviews),
   reviewRequests: { nodes: requested.map((requestedReviewer) => ({ requestedReviewer })) } });
 
 test("返事をしていない GitHub のスレッドだけを読む", () => {
@@ -153,6 +154,7 @@ test("返事をしていない GitHub のスレッドだけを読む", () => {
     thread("answered, then a stranger", [comment("x"), comment(`y ${MARK}`, mine), comment("z", stranger)]),
     thread("again", [comment("x"), comment(`y ${MARK}`, mine), comment("z")]),
     thread("stranger", [comment("x", stranger)]),
+    thread("fork author answered", [comment("x"), comment(`y ${MARK}`, { ...mine, authorAssociation: "NONE" })]),
     thread("draft", [comment("x", { ...mine, state: "PENDING" })]),
   ] });
   assert.deepEqual(items.map((item) => item.id), ["open", "self", "again"]);
@@ -161,13 +163,15 @@ test("返事をしていない GitHub のスレッドだけを読む", () => {
 
 test("スレッドの外では、人が書いた未読のコメントだけを読む", () => {
   const eyes = { reactionGroups: [{ content: "EYES", viewerHasReacted: true }] };
-  const { items, waitingFor } = feedback({
+  const { items, botNotes, waitingFor } = feedback({
     comments: [comment("a", { id: "new" }), comment("b", { id: "read", ...eyes }), comment("c", { id: "bot", ...bot }),
       comment(`d ${MARK}`, { id: "mine", ...mine })],
-    reviews: [comment("", { id: "empty" }), comment("e", { id: "review" })],
+    reviews: [comment("", { id: "empty" }), comment("e", { id: "review" }),
+      comment("f", { id: "bot review", ...bot, state: "CHANGES_REQUESTED" })],
     requested: [{ __typename: "Bot", login: "copilot" }, { __typename: "User" }, null],
   });
-  assert.deepEqual(items.map((item) => item.id), ["review", "new"]);
+  assert.deepEqual(items.map((item) => item.id), ["review", "bot review", "new"]);
+  assert.equal(botNotes, 1);
   assert.deepEqual(waitingFor, ["copilot"]);
 });
 
@@ -183,7 +187,7 @@ test("Azure の返事をしていないスレッドだけを読む", () => {
 test("指摘の出力は長くならない", () => {
   assert.equal(shorten("a<!-- x --><details>1<details>2</details></details>b<details>3</details>c"), "a[details omitted]b[details omitted]c");
   const long = { id: "1", place: "a", omitted: 0, comments: [{ by: "A", text: "x".repeat(50_000) }] };
-  const text = format({ items: Array(100).fill(long), hidden: 2 });
+  const text = format({ items: Array(100).fill(long), hidden: 2, waitingFor: [] });
   assert.ok(text.length < 30_000, String(text.length));
   assert.match(text, /^100 comments[\s\S]*80 more[\s\S]*2 not shown/);
 });
@@ -197,6 +201,8 @@ test("指摘があるときだけ、待つのをやめて知らせる", () => {
   assert.equal(judge(passed, some).code, 8);
   assert.equal(judge({ code: 6, text: "" }, some).code, 8);
   assert.equal(judge({ wait: "running" }, some, true).code, 8);
+  // 実行中のチェックの数が変わっても、同じ指摘なら同じ結果とみなす
+  assert.equal(judge({ wait: "5 running" }, some, true).key, judge({ wait: "4 running" }, some, true).key);
   assert.ok(judge({ wait: "running" }, some).wait);
   // 失敗とマージ済みは元の終了コードのまま、件数だけを足す
   assert.deepEqual(judge({ code: 1, text: "failed" }, some), { code: 1, text: "failed\n1 review comments to answer" });
@@ -206,6 +212,8 @@ test("指摘があるときだけ、待つのをやめて知らせる", () => {
   assert.ok(judge(passed, requested).wait);
   assert.equal(judge(passed, requested, false, 11).code, 0);
   assert.equal(judge(passed, { error: "x" }).code, 0);
+  assert.match(judge({ wait: "running" }, { error: "x" }, true).wait, /could not be read/);
+  assert.match(judge(passed, { ...none, botNotes: 2 }).text, /2 bot comments/);
 });
 
 test("本文の画像の参照だけを URL に置き換え、長すぎる本文は送らない", () => {

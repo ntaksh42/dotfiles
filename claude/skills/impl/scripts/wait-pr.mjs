@@ -100,17 +100,22 @@ const BOT_REVIEW_MINUTES = 10;
 
 // Adds the review comments to a result. Reading them here costs the agent nothing
 // until there is something to answer.
-export function withComments(result, { items, waitingFor, error }, { autoMerge, minutes }) {
-  if (error) return result.wait ? result : { ...result, text: `${result.text}\nreview comments could not be read: ${error}` };
+export function withComments(result, { items, botNotes, waitingFor, error }, { autoMerge, minutes }) {
+  if (error) {
+    const note = `review comments could not be read: ${error}`;
+    return result.wait ? { wait: `${result.wait}; ${note}` } : { ...result, text: `${result.text}\n${note}` };
+  }
   const open = !result.final && [0, 6, 7].includes(result.code);
   if (!items.length) {
-    return open && waitingFor.length && minutes < BOT_REVIEW_MINUTES
-      ? { wait: `waiting for the review by ${waitingFor.join(", ")}` } : result;
+    if (open && waitingFor.length && minutes < BOT_REVIEW_MINUTES) {
+      return { wait: `waiting for the review by ${waitingFor.join(", ")}` };
+    }
+    return open && botNotes ? { ...result, text: `${result.text}\n${botNotes} bot comments outside review threads, not read` } : result;
   }
   const text = `${result.text ?? result.wait}\n${items.length} review comments to answer`;
   // With auto-merge the PR merges as soon as the checks pass, so do not wait for them.
   // Without it, comments and failed checks are fixed in one go.
-  if (open || (result.wait && autoMerge)) return { code: 8, text };
+  if (open || (result.wait && autoMerge)) return { code: 8, text, key: `8 ${items.map((item) => item.id)}` };
   return result.wait ? result : { ...result, text };
 }
 
@@ -176,13 +181,13 @@ async function main() {
       if (result.wait || early) {
         suspect = "";
         status = result.wait ?? result.text;
-      } else if (result.final || suspect === result.text) {
+      } else if (result.final || suspect === (result.key ?? result.text)) {
         console.log(result.text);
         return result.code;
       } else {
         // The host updates a PR a little after a push or a rerun, and workflows do
         // not all start at once, so a result counts when two polls in a row agree.
-        suspect = result.text;
+        suspect = result.key ?? result.text;
         status = `checking again: ${result.text.split("\n")[0]}`;
       }
     } catch (error) {
