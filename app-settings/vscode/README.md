@@ -8,7 +8,6 @@ Visual Studio のショートカットに寄せた VSCode 設定一式。`.NET` 
 |---|---|
 | `settings.json` | ユーザー設定。`%APPDATA%\Code\User\settings.json` へ配置 |
 | `keybindings.json` | Visual Studio キーマップの差分補完。`%APPDATA%\Code\User\keybindings.json` へ配置 |
-| `extensions.txt` | 拡張機能リスト（1 行 1 ID、`#` はコメント） |
 | `extensions.csharp.txt` | C# 開発の拡張機能リスト。`Install-DevTools` が未導入のものを入れる |
 
 ## セットアップ
@@ -17,7 +16,6 @@ Visual Studio のショートカットに寄せた VSCode 設定一式。`.NET` 
 異なる場合は差分を表示し、確認なしで上書きします）。配置後は VSCode を
 再起動してください。C# の拡張機能は `Install-DevTools` が `tools/Install-VSCodeExtensions.ps1` で入れます
 （一覧を変えると次回の `Install-DevTools` で入れ直し、一覧にない拡張機能は消しません）。
-そのほかの拡張機能は `extensions.txt` を見て `code --install-extension <ID>` で入れます。
 
 ## キーマップの方針
 

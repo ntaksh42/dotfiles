@@ -135,10 +135,6 @@ if ($h.Throw) { throw $h.Throw }
         $h.Uri = $Uri; $h.CreateFile = $spec.CreateFile; $h.Throw = $spec.Throw; $h.Hook = $spec.Hook
         Set-Content -LiteralPath $OutFile -Value $script:installerBody
     }
-    function Disable-CodexStatusline {
-        $script:codexCount++
-        if ($script:failIds.ContainsKey('Disable-CodexStatusline')) { throw 'wrapper is locked' }
-    }
     function Remove-RetiredDevTools {
         $script:retiredCount++
         if ($script:failIds.ContainsKey('Remove-RetiredDevTools')) { throw 'mcp remove failed' }
@@ -218,7 +214,6 @@ if ($h.Throw) { throw $h.Throw }
         $script:remoteContent = @{}
         $script:refreshCount = 0
         $script:syncCount = 0
-        $script:codexCount = 0
         $script:retiredCount = 0
         $script:summary = @()
         $script:log = ''
@@ -266,12 +261,12 @@ if ($h.Throw) { throw $h.Throw }
         $script:wingetCalls.Count -eq 0 -and $script:moduleInstalls.Count -eq 0 -and
         $script:prompts.Count -eq 0 -and $script:refreshCount -eq 0 -and $script:summary.Count -eq 0
     }
-    Test-Case 'Everything installed: skill sync and the Codex statusline switch-off still run once' {
+    Test-Case 'Everything installed: skill sync still runs once' {
         Reset-Fake
         $script:DevTools = @((New-Tool 'A' 'winget'))
         $script:installedNames = @('A')
         Invoke-Install
-        $script:syncCount -eq 1 -and $script:codexCount -eq 1
+        $script:syncCount -eq 1
     }
     Test-Case 'Each tool is detected exactly once per run' {
         Reset-Fake
@@ -363,12 +358,12 @@ if ($h.Throw) { throw $h.Throw }
         (Get-Row 'After').Action -ceq 'Updating' -and (Get-Row 'After').Result -ceq 'OK' -and
         $script:downloads.Count -eq 1
     }
-    Test-Case 'Statusline and skill sync failures warn but do not stop installation' {
+    Test-Case 'Skill sync failure warns but does not stop installation' {
         Reset-Fake
         $script:DevTools = @((New-Tool 'After' 'winget'))
-        $script:failIds['Disable-CodexStatusline'] = 1; $script:failIds['Sync-DevToolSkills'] = 1
+        $script:failIds['Sync-DevToolSkills'] = 1
         Invoke-Install -Yes
-        (Get-Row 'After').Result -ceq 'OK' -and $script:log.Contains('wrapper is locked') -and
+        (Get-Row 'After').Result -ceq 'OK' -and
         $script:log.Contains('skills conflict') -and $script:refreshCount -eq 1
     }
     Test-Case 'Skill sync failure with nothing pending warns without throwing' {
@@ -539,18 +534,6 @@ if ($h.Throw) { throw $h.Throw }
         Invoke-Install
         $script:log.Contains('All dev tools already installed.') -and $script:prompts.Count -eq 0 -and
         $script:wingetCalls.Count -eq 0 -and $script:syncCount -eq 1
-    }
-
-    Test-Case 'MCP servers catalog entry skips the installer and all downloads when uv is absent' {
-        Reset-Fake
-        $script:cmdPresent['uv'] = $false
-        $tool = $originalCatalog | Where-Object Name -eq 'MCP servers'
-        if (-not $tool) { return $false }
-        $script:DevTools = @($tool.Clone())
-        $script:DevTools[0].Path = Join-Path $script:work 'mcp/servers.json'
-        Invoke-Install -Yes
-        $script:log.Contains("'uv' not found; skipping.") -and
-        $script:downloads.Count -eq 0 -and $script:installerCalls.Count -eq 0
     }
 
     Test-Case 'Antigravity hooks are not in the catalog, so they are installed only by hand' {
