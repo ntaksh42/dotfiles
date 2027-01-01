@@ -7,9 +7,11 @@
 // Exit codes: 0 merged (or checks passed without auto-merge), 1 a check failed,
 //             2 usage or host error, 3 conflict or behind the base branch,
 //             4 timeout, 5 closed, or merged without the --head commit,
-//             6 only a person can continue (approval etc.), 7 no check started.
+//             6 only a person can continue (approval etc.), 7 no check started,
+//             8 review comments need an answer (the last line of other results counts them too).
 import { parseArgs } from "node:util";
 import { azure, currentRepo, errorText, gh, git, isMain, MACHINE_POLICIES, pullRequestUrl } from "./host.mjs";
+import { readComments } from "./review-comments.mjs";
 
 // The judge functions return { wait: text } to keep waiting, or { code, text }.
 // final: no need to see the same result twice.
@@ -94,6 +96,24 @@ export function judgeAzure(pr, evaluations, head, url) {
   return { code: 0, text: `checks passed, auto-complete is off: ${url}` };
 }
 
+const BOT_REVIEW_MINUTES = 10;
+
+// Adds the review comments to a result. Reading them here costs the agent nothing
+// until there is something to answer.
+export function withComments(result, { items, waitingFor, error }, { autoMerge, minutes }) {
+  if (error) return result.wait ? result : { ...result, text: `${result.text}\nreview comments could not be read: ${error}` };
+  const open = !result.final && [0, 6, 7].includes(result.code);
+  if (!items.length) {
+    return open && waitingFor.length && minutes < BOT_REVIEW_MINUTES
+      ? { wait: `waiting for the review by ${waitingFor.join(", ")}` } : result;
+  }
+  const text = `${result.text ?? result.wait}\n${items.length} review comments to answer`;
+  // With auto-merge the PR merges as soon as the checks pass, so do not wait for them.
+  // Without it, comments and failed checks are fixed in one go.
+  if (open || (result.wait && autoMerge)) return { code: 8, text };
+  return result.wait ? result : { ...result, text };
+}
+
 // "Update branch" or a bot can add commits on top of head; that PR still contains it.
 function resolveHead(head, prHead) {
   if (!head || !prHead || head === prHead) return head;
@@ -110,12 +130,20 @@ async function read(repo, number, head) {
   if (repo.host === "github") {
     const pr = gh("pr", "view", number, "--repo", `${repo.owner}/${repo.name}`, "--json",
       "state,mergeable,mergeStateStatus,reviewDecision,headRefOid,autoMergeRequest,statusCheckRollup,url");
-    return judgeGithub(pr, resolveHead(head, pr.headRefOid));
+    return { result: judgeGithub(pr, resolveHead(head, pr.headRefOid)), autoMerge: Boolean(pr.autoMergeRequest) };
   }
   const pr = await azure(repo, `git/pullrequests/${number}?api-version=7.1`);
   const artifact = encodeURIComponent(`vstfs:///CodeReview/CodeReviewId/${pr.repository.project.id}/${number}`);
   const { value } = await azure(repo, `policy/evaluations?artifactId=${artifact}&api-version=7.1-preview.1`);
-  return judgeAzure(pr, value, resolveHead(head, pr.lastMergeSourceCommit?.commitId), pullRequestUrl(repo, number));
+  return { result: judgeAzure(pr, value, resolveHead(head, pr.lastMergeSourceCommit?.commitId), pullRequestUrl(repo, number)),
+    autoMerge: Boolean(pr.autoCompleteSetBy) };
+}
+
+async function readWithComments(repo, number, head, minutes) {
+  const { result, autoMerge } = await read(repo, number, head);
+  if (result.wait && !autoMerge) return result;
+  const comments = await readComments(repo, number).catch((error) => ({ error: errorText(error) }));
+  return withComments(result, comments, { autoMerge, minutes });
 }
 
 async function main() {
@@ -142,7 +170,7 @@ async function main() {
   for (;;) {
     let status;
     try {
-      const result = await read(repo, number, head);
+      const result = await readWithComments(repo, number, head, (Date.now() - started) / 60_000);
       errors = 0;
       const early = result.code === 7 && Date.now() - started < 3 * 60_000;
       if (result.wait || early) {

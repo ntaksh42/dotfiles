@@ -10,7 +10,8 @@ import { checkSvg, findBrowser } from "../scripts/check-svg.mjs";
 import { parseWorktrees, reasonToKeep } from "../scripts/cleanup-worktrees.mjs";
 import { parseRemote } from "../scripts/host.mjs";
 import { azureGate, changedSources, githubGate, memoPaths } from "../scripts/repo-memo.mjs";
-import { judgeAzure, judgeGithub } from "../scripts/wait-pr.mjs";
+import { format, readAzure, readGithub, shorten } from "../scripts/review-comments.mjs";
+import { judgeAzure, judgeGithub, withComments } from "../scripts/wait-pr.mjs";
 
 const scripts = fileURLToPath(new URL("../scripts/", import.meta.url));
 const temp = realpathSync.native(mkdtempSync(join(tmpdir(), "impl-test-")));
@@ -129,6 +130,82 @@ test("Azure の PR の状態を終了コードに直す", () => {
   assert.equal(judge({}, [evaluation(BUILD, "approved"), evaluation(BUILD, "rejected", { isBlocking: false })]).code, 1);
   assert.match(judge({}, [evaluation(BUILD, "rejected", { settings: { statusName: "scan" } })]).text, /scan/);
   assert.equal(judge({}).code, 7);
+});
+
+const MARK = "<!-- impl -->";
+const comment = (body, more) => ({ author: { __typename: "User", login: "owner" }, authorAssociation: "OWNER", body,
+  isMinimized: false, viewerDidAuthor: false, state: "SUBMITTED", url: body, ...more });
+const mine = { viewerDidAuthor: true };
+const stranger = { authorAssociation: "NONE", author: { __typename: "User", login: "stranger" } };
+const bot = { authorAssociation: "NONE", author: { __typename: "Bot", login: "copilot" } };
+const thread = (id, comments, more) => ({ id, isResolved: false, isOutdated: false, path: "a.js", line: 3,
+  first: { totalCount: comments.length, nodes: comments.slice(0, 1) }, last: { nodes: comments.slice(-3) }, ...more });
+const feedback = ({ threads = [], comments = [], reviews = [], requested = [] }) => readGithub({
+  reviewThreads: { nodes: threads }, comments: { nodes: comments }, reviews: { nodes: reviews },
+  reviewRequests: { nodes: requested.map((requestedReviewer) => ({ requestedReviewer })) } });
+
+test("返事をしていない GitHub のスレッドだけを読む", () => {
+  const { items, hidden } = feedback({ threads: [
+    thread("open", [comment("x", bot)]),
+    thread("self", [comment("x", mine)]),
+    thread("resolved", [comment("x")], { isResolved: true }),
+    thread("answered", [comment("x"), comment(`y ${MARK}`, mine)]),
+    thread("answered, then a stranger", [comment("x"), comment(`y ${MARK}`, mine), comment("z", stranger)]),
+    thread("again", [comment("x"), comment(`y ${MARK}`, mine), comment("z")]),
+    thread("stranger", [comment("x", stranger)]),
+    thread("draft", [comment("x", { ...mine, state: "PENDING" })]),
+  ] });
+  assert.deepEqual(items.map((item) => item.id), ["open", "self", "again"]);
+  assert.equal(hidden, 1);
+});
+
+test("スレッドの外では、人が書いた未読のコメントだけを読む", () => {
+  const eyes = { reactionGroups: [{ content: "EYES", viewerHasReacted: true }] };
+  const { items, waitingFor } = feedback({
+    comments: [comment("a", { id: "new" }), comment("b", { id: "read", ...eyes }), comment("c", { id: "bot", ...bot }),
+      comment(`d ${MARK}`, { id: "mine", ...mine })],
+    reviews: [comment("", { id: "empty" }), comment("e", { id: "review" })],
+    requested: [{ __typename: "Bot", login: "copilot" }, { __typename: "User" }, null],
+  });
+  assert.deepEqual(items.map((item) => item.id), ["review", "new"]);
+  assert.deepEqual(waitingFor, ["copilot"]);
+});
+
+test("Azure の返事をしていないスレッドだけを読む", () => {
+  const make = (id, status, ...contents) => ({ id, status, comments: contents.map((content) => ({ content, author: { displayName: "A" } })),
+    threadContext: { filePath: "/a.cs", rightFileStart: { line: 4 } } });
+  const system = { id: 9, status: "active", comments: [{ content: "voted", commentType: "system" }] };
+  const { items } = readAzure([make(1, "active", "x"), make(2, "fixed", "x"), make(3, "active", "x", `y ${MARK}`), system,
+    make(4, "pending", "1", "2", "3", "4", "5", "6")]);
+  assert.deepEqual(items.map((item) => [item.id, item.place, item.omitted]), [["1", "/a.cs:4", 0], ["4", "/a.cs:4", 2]]);
+});
+
+test("指摘の出力は長くならない", () => {
+  assert.equal(shorten("a<!-- x --><details>1<details>2</details></details>b<details>3</details>c"), "a[details omitted]b[details omitted]c");
+  const long = { id: "1", place: "a", omitted: 0, comments: [{ by: "A", text: "x".repeat(50_000) }] };
+  const text = format({ items: Array(100).fill(long), hidden: 2 });
+  assert.ok(text.length < 30_000, String(text.length));
+  assert.match(text, /^100 comments[\s\S]*80 more[\s\S]*2 not shown/);
+});
+
+test("指摘があるときだけ、待つのをやめて知らせる", () => {
+  const some = { items: [{}], waitingFor: [] };
+  const none = { items: [], waitingFor: [] };
+  const passed = { code: 0, text: "passed" };
+  const judge = (result, comments, autoMerge = false, minutes = 1) => withComments(result, comments, { autoMerge, minutes });
+  assert.equal(judge(passed, none), passed);
+  assert.equal(judge(passed, some).code, 8);
+  assert.equal(judge({ code: 6, text: "" }, some).code, 8);
+  assert.equal(judge({ wait: "running" }, some, true).code, 8);
+  assert.ok(judge({ wait: "running" }, some).wait);
+  // 失敗とマージ済みは元の終了コードのまま、件数だけを足す
+  assert.deepEqual(judge({ code: 1, text: "failed" }, some), { code: 1, text: "failed\n1 review comments to answer" });
+  assert.equal(judge({ code: 0, final: true, text: "merged" }, some).code, 0);
+  // bot のレビューは 10 分まで待つ
+  const requested = { items: [], waitingFor: ["copilot"] };
+  assert.ok(judge(passed, requested).wait);
+  assert.equal(judge(passed, requested, false, 11).code, 0);
+  assert.equal(judge(passed, { error: "x" }).code, 0);
 });
 
 test("本文の画像の参照だけを URL に置き換え、長すぎる本文は送らない", () => {
