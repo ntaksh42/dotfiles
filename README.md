@@ -76,13 +76,6 @@ notepad ~/.gitconfig.local
 に退避します。従来の Codex 側から Claude 側への個別リンクも移行できます。
 無関係な場所へのリンクがある場合は、変更前にエラーにして手動解決を求めます。
 
-別環境でスキルの共通化だけを行う場合は、このリポジトリで次を実行します。
-再実行しても移行済みの構成は変更しません。
-
-```powershell
-pwsh -NoProfile -File tools/Sync-DevToolSkills.ps1
-```
-
 ## Claude Code Mods
 
 `Install-DevTools` は `claude/mods/dotfiles` plugin を導入します。plugin には Mod（`auto-session-title`、`ado-link-bar`、`toast-notify`）だけを入れます。スキルは `claude/skills/` から `~/.claude/skills/` へ、hook は `claude/hooks/` から `~/.claude/hooks/` へ置き、settings.json に登録します（どちらも `Install-DevTools` が行います）。Antigravity の hook だけは自動で入れません。使う端末で `tools/Install-AgyHooks.ps1` を実行します。
@@ -185,8 +178,6 @@ Set-WindowsSettings           # 適用
 導入済みの場合はスキップします。
 
 `app-settings/orca/keybindings.json` は `Install-DevTools` が `~/.orca/keybindings.json` へ配置します。
-外観・エディタ・ターミナル設定の控えは `app-settings/orca/settings.json` にあります。
-JSON の自動読み込みには対応していないため、`app-settings/orca/README.md` を参照してください。
 
 ## Dockyard
 

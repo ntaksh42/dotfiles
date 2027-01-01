@@ -509,15 +509,6 @@ function Sync-DevToolSkills {
     Write-Host "Linked skills: $ClaudeSkillsDir -> $AgentsSkillsDir" -ForegroundColor Gray
 }
 
-# Codex statusline は廃止した。導入済みの環境ではラッパーを退避する
-# （codex 関数はラッパーが無ければ素の Codex CLI を起動する）。
-function Disable-CodexStatusline {
-    $wrapper = Join-Path $env:LOCALAPPDATA 'CodexStatusline\codex-wt.ps1'
-    if (-not (Test-Path -LiteralPath $wrapper -PathType Leaf)) { return }
-    Move-Item -LiteralPath $wrapper -Destination "$wrapper.disabled" -Force
-    Write-Host "Codex statusline を無効化しました: $wrapper.disabled" -ForegroundColor Yellow
-}
-
 # 廃止した Windows-Operation-Cli の MCP 登録・本体・版マーカー・スキルと、agent-desktop の
 # npm パッケージ・スキルを外す（どちらも desktop-operation に置き換え）。使わなくなった ccstatusline の
 # statusLine 設定・レイアウト設定・npm パッケージも外す。無ければ何もしない。
@@ -606,8 +597,6 @@ function Install-DevTools {
 
     $ErrorActionPreference = 'Stop'
 
-    try { Disable-CodexStatusline }
-    catch { Write-Warning "Disable-CodexStatusline failed: $($_.Exception.Message)" }
     try { Remove-RetiredDevTools }
     catch { Write-Warning "Remove-RetiredDevTools failed: $($_.Exception.Message)" }
 

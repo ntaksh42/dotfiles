@@ -12,7 +12,7 @@
 | スキルのごみ箱 | `~/.agents/skills/.trash` と `~/.claude/skills/.trash` の件数 | 中身ごと消す |
 | 設定の古い控え | `settings.json.backup.*`、`CLAUDE.md.backup.*`、`.claude.json.backup.*`、`~/.codex` の `*.backup.*` | 新しい 3 世代を残して消す |
 | 使っていないスキル | `claude -p "/skill-doctor"` で 7 日間 0 回のもの | `skill-prune.md` の手順で `skillOverrides` を決め、管理元の `settings.template.json` に入れる。claude.ai の同期 plugin は `claude plugin disable` |
-| 認証切れの MCP | `claude mcp list`、`codex mcp list` の `Needs authentication` | 使うなら `/mcp` で認証、使わないなら `claude mcp remove` と `codex mcp remove`。管理元の `claude/mcp/servers.json` にあれば先にそこから外す。claude.ai のコネクタは CLI から外せないので、claude.ai のコネクタ設定を案内する |
+| 認証切れの MCP | `claude mcp list`、`codex mcp list` の `Needs authentication` | 使うなら `/mcp` で認証、使わないなら `claude mcp remove` と `codex mcp remove`。claude.ai のコネクタは CLI から外せないので、claude.ai のコネクタ設定を案内する |
 | 管理元にない hook | `settings.json` の hooks が指すスクリプトのうち、`<dotfiles>/claude/hooks/` に無く、`harness-intentional.md` にも無いもの | 使うなら管理元に取り込み、テストとインストーラを付ける。使わないなら登録を外す |
 | 管理元にない agent | `~/.claude/agents/`、`~/.codex/agents/` のうち、管理元に無いもの | 管理元に取り込むか消す |
 | 使っていない設定 | `statusLine` などがユーザーの使っていない機能を指していないか | ユーザーに聞き、不要なら管理元と `Remove-RetiredDevTools` から外す |

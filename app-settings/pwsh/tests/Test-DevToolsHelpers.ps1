@@ -1280,57 +1280,6 @@ try {
         finally { Remove-Item Function:\New-Item }
     }
 
-    # =====================================================================================
-    # Disable-CodexStatusline
-    # =====================================================================================
-    function New-CodexFixture {
-        param([switch]$Wrapper, [string]$Content = 'wrapper script')
-        $env:LOCALAPPDATA = New-Scratch
-        $dir = Join-Path $env:LOCALAPPDATA 'CodexStatusline'
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        $path = Join-Path $dir 'codex-wt.ps1'
-        if ($Wrapper) { Set-Content -LiteralPath $path -Value $Content -NoNewline }
-        $path
-    }
-    Test-Case 'Disable-CodexStatusline renames the wrapper to .disabled and keeps its content' {
-        $w = New-CodexFixture -Wrapper
-        Disable-CodexStatusline 6>$null
-        -not (Test-Path -LiteralPath $w) -and (Get-Content -LiteralPath "$w.disabled" -Raw) -ceq 'wrapper script'
-    }
-    Test-Case 'Disable-CodexStatusline announces the new .disabled path' {
-        $w = New-CodexFixture -Wrapper
-        $o = Invoke-Captured { Disable-CodexStatusline }
-        $o.Host.Count -eq 1 -and $o.Host[0].EndsWith("$w.disabled") -and $o.Result.Count -eq 0
-    }
-    Test-Case 'Disable-CodexStatusline does nothing and prints nothing when the wrapper is absent' {
-        $w = New-CodexFixture
-        $o = Invoke-Captured { Disable-CodexStatusline }
-        $o.Host.Count -eq 0 -and $o.Result.Count -eq 0 -and -not (Test-Path -LiteralPath "$w.disabled")
-    }
-    Test-Case 'Disable-CodexStatusline does nothing when the CodexStatusline directory does not exist' {
-        $env:LOCALAPPDATA = New-Scratch
-        $o = Invoke-Captured { Disable-CodexStatusline }
-        $o.Host.Count -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'CodexStatusline'))
-    }
-    Test-Case 'Disable-CodexStatusline replaces an older .disabled backup' {
-        $w = New-CodexFixture -Wrapper -Content 'new wrapper'
-        Set-Content -LiteralPath "$w.disabled" -Value 'old disabled' -NoNewline
-        Disable-CodexStatusline 6>$null
-        (Get-Content -LiteralPath "$w.disabled" -Raw) -ceq 'new wrapper' -and -not (Test-Path -LiteralPath $w)
-    }
-    Test-Case 'Disable-CodexStatusline is idempotent: a second run leaves the .disabled file untouched' {
-        $w = New-CodexFixture -Wrapper
-        Disable-CodexStatusline 6>$null
-        $o = Invoke-Captured { Disable-CodexStatusline }
-        $o.Host.Count -eq 0 -and (Get-Content -LiteralPath "$w.disabled" -Raw) -ceq 'wrapper script'
-    }
-    Test-Case 'Disable-CodexStatusline ignores a directory named codex-wt.ps1' {
-        $w = New-CodexFixture
-        New-Item -ItemType Directory -Path $w | Out-Null
-        $o = Invoke-Captured { Disable-CodexStatusline }
-        $o.Host.Count -eq 0 -and (Test-Path -LiteralPath $w -PathType Container) -and -not (Test-Path -LiteralPath "$w.disabled")
-    }
-
     # Test-DotfilesDeployment (the profile check, the rules download and the plugin check are faked)
     function Get-DotfilesProfileUpdates { if ($script:fakeProfileThrow) { throw 'offline' }; $script:fakeProfileUpdates }
     function Get-DotfilesRemoteConfig { param($Tool) if ($null -eq $script:fakeRules) { throw 'offline' }; $script:fakeRules }
@@ -1338,7 +1287,7 @@ try {
     function Test-DevToolRemoteFilesUpToDate { param($Tool) if ($Tool.Name -in $script:fakeStaleTools) { $false } else { $script:fakeRemote } }
     function Test-DevToolRemoteTreeUpToDate { param($Tool) if ($Tool.Name -in $script:fakeStaleTools) { $false } else { $script:fakeRemote } }
     $script:fakeStaleTools = @(); $script:fakeRemote = $true
-    $deployCommands = @('claude', 'node', 'code', 'uv')
+    $deployCommands = @('claude', 'node', 'code')
     Set-CmdAvailable -Present $deployCommands
     $deploy = {
         param($claudeText, $codexText)
@@ -1359,13 +1308,13 @@ try {
     }
     Test-Case 'Test-DotfilesDeployment: stale skills and hooks report 古い, and tools without their command are left out' {
         $script:fakeStaleTools = @('dotfiles skills', 'reply-check hook')
-        Set-CmdAvailable -Present 'claude', 'node', 'code' -Absent 'uv'
+        Set-CmdAvailable -Present 'claude', 'node' -Absent 'code'
         $r = & $deploy 'rules' 'rules'
         $script:fakeStaleTools = @()
         Set-CmdAvailable -Present $deployCommands
         $stale = @($r.Rows | Where-Object Status -eq '古い')
         ($stale.Target -join ',') -ceq 'dotfiles skills,reply-check hook' -and $stale[0].Fix -eq 'Install-DevTools' -and
-        'MCP servers' -notin $r.Rows.Target
+        'VSCode C# extensions' -notin $r.Rows.Target
     }
     Test-Case 'Save-DotfilesDeploymentStatus writes only stale rows, keeps the file when offline, and Clear removes it' {
         $la = New-Scratch

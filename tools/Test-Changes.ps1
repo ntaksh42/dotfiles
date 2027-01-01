@@ -16,7 +16,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $pwsh = (Get-Process -Id $PID).Path
 
 # Paths は変更したファイルのパスに当てる正規表現。インストーラとカタログは配置元のファイルも読むので広めに取る
-$profilePaths = '^app-settings/|^\.claude-plugin/|^tools/[^/]+\.ps1$|^claude/(install\.ps1|settings\.template\.json|CLAUDE\.global\.md|mcp/)'
+$profilePaths = '^app-settings/|^\.claude-plugin/|^tools/[^/]+\.ps1$|^claude/(install\.ps1|settings\.template\.json|CLAUDE\.global\.md)$'
 $checks = @(
     # 最も長くかかるので最初に始める
     @{ Name = 'visual-explain'; Paths = '^claude/skills/visual-explain/'; File = 'python'; Args = '-m', 'pytest', '-q', 'claude/skills/visual-explain/tests' }
